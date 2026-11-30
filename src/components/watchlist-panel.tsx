@@ -128,7 +128,7 @@ export function WatchlistPanel({
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <label className="text-xs text-muted">
-                  Extreme WO index
+                  Extreme WO difference percentile
                   <select
                     value={settings.extremeThreshold}
                     onChange={(event) => updateSettings({ extremeThreshold: Number(event.target.value) })}

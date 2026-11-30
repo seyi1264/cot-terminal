@@ -409,7 +409,7 @@ async function main() {
   const h2 = { strong: mean(strongValues), strongSamples: strongValues.length, weak: mean(weakValues), weakSamples: weakValues.length, t: differenceT(strongValues, weakValues) };
 
   const directionalRows = allFinal.filter((row) => row.direction !== 0);
-  const confluenceStats = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((score) => [score, outcomeStats(directionalRows.filter((row) => row.confluence === score), primary)]));
+  const confluenceStats = Object.fromEntries([0, 1, 2, 3, 4, 5].map((score) => [score, outcomeStats(directionalRows.filter((row) => row.confluence === score), primary)]));
   const highValues = outcomeStats(directionalRows.filter((row) => row.confluence >= 5), primary).values;
   const lowValues = outcomeStats(directionalRows.filter((row) => row.confluence <= 2), primary).values;
   const h3 = { high: mean(highValues), highSamples: highValues.length, low: mean(lowValues), lowSamples: lowValues.length, t: differenceT(highValues, lowValues) };
@@ -472,7 +472,7 @@ async function main() {
   lines.push(`    strong ${formatSigned(h2.strong)} pp (n=${h2.strongSamples}) vs bid/offer ${formatSigned(h2.weak)} pp (n=${h2.weakSamples}); t=${formatSigned(h2.t)}`);
   lines.push(`    Verdict: ${h2.strongSamples < MIN_SAMPLES || h2.weakSamples < MIN_SAMPLES ? "insufficient samples" : h2.t != null && h2.t > Z_95 ? "evidence" : "no edge"}`);
   lines.push("H3  The app's confluence score orders outcomes.");
-  lines.push(table(["Confluence", "Samples", "Hit rate", "Mean signed", "t"], [0, 1, 2, 3, 4, 5, 6].map((score) => {
+  lines.push(table(["Confluence", "Samples", "Hit rate", "Mean signed", "t"], [0, 1, 2, 3, 4, 5].map((score) => {
     const stats = confluenceStats[score];
     return [score, stats.samples, `${formatNumber(stats.hitRate, 0)}%`, formatSigned(stats.mean), formatSigned(stats.t)];
   })));
@@ -523,7 +523,7 @@ async function main() {
       h2,
       h3,
       h4,
-      confluence: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((score) => [score, strip(confluenceStats[score])])),
+      confluence: Object.fromEntries([0, 1, 2, 3, 4, 5].map((score) => [score, strip(confluenceStats[score])])),
       signals: Object.fromEntries(SIGNALS.map((label) => [label, strip(signalStats[label])])),
     },
     invertedCheck,

@@ -100,26 +100,33 @@ test("readingAt matches the live app's score and stance at every history cut", (
   assert.ok(seen.size >= 2, `expected more than one stance across cuts, saw ${[...seen].join(", ")}`);
 });
 
-test("score follows white-oak.ts: rising WO difference is bid, falling is offer", () => {
+test("score follows white-oak.ts: institutions net long of the hedgers is bid, net short is offer", () => {
   const rows = [
     row(0, { noncomm_positions_long_all: 60_000, comm_positions_short_all: 60_000 }),
     row(1, { noncomm_positions_long_all: 160_000, comm_positions_short_all: 60_000 }),
   ];
   const prints = weeklyPrints(rows);
   const reading = readingAt(prints, 1);
-  // woDiff = 100,000 across a 0..100,000 window: sign +2 and WO percentile 100 (+2).
+  // Institutional net is at its all-history high (+2), the WO difference is
+  // positive (+2) and the commercial book confirms the institutional read (+1).
   assert.equal(reading.woIndex, 100);
-  assert.equal(reading.score, 4);
+  assert.equal(reading.score, 5);
   assert.equal(reading.stance, "bid");
 
   const falling = [
-    row(0, { noncomm_positions_long_all: 160_000, comm_positions_short_all: 60_000 }),
-    row(1, { noncomm_positions_long_all: 60_000, comm_positions_short_all: 60_000 }),
+    row(0, { noncomm_positions_long_all: 160_000, comm_positions_long_all: 130_000 }),
+    row(1, {
+      noncomm_positions_long_all: 40_000,
+      noncomm_positions_short_all: 160_000,
+      comm_positions_long_all: 200_000,
+    }),
   ];
   const fallingReading = readingAt(weeklyPrints(falling), 1);
-  // sign -2, WO percentile 0 (-2), large specs accumulating longs (+1) = -3.
+  // Institutional net is at its all-history low (-2), the WO difference is
+  // negative (-2) and the hedgers are net long against a net-short
+  // institutional book (-1): -5, still inside the offer cut.
   assert.equal(fallingReading.woIndex, 0);
-  assert.equal(fallingReading.score, -3);
+  assert.equal(fallingReading.score, -5);
   assert.equal(fallingReading.stance, "offer");
 });
 

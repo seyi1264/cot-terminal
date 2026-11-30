@@ -41,7 +41,7 @@ per-market breakdown, and writes `backtest-reports/latest.json`.
 | --- | --- |
 | H1: a directional stance predicts the next weeks | mean signed return ÷ standard error ≥ 1.96 on non-overlapping samples |
 | H2: strong bid/offer beats plain bid/offer | Welch t of strong vs weak ≥ 1.96 |
-| H3: the confluence score orders outcomes | Welch t of confluence 5-6 vs 0-2 ≥ 1.96 |
+| H3: the confluence score orders outcomes | Welch t of confluence 5 vs 0-2 ≥ 1.96 |
 | H4: "COT context aligned" beats the other labels | Welch t of aligned vs the rest ≥ 1.96 |
 
 Options: `--horizon=N` (4 by default), `--min-history=N` (26 reports; the app
@@ -84,13 +84,14 @@ share that rule. Before this, the percentile and the "is this an extreme" test
 were derived from the whole series, so the newest print was counted among its
 own historical extremes and the reported hit rates were inflated.
 
-Two smaller corrections: the dollar-complex read no longer inverts USD-base
-pairs twice (a bid CAD futures book means USD offered, not USD bid), and the
-Yahoo price symbol table lives in `instruments.ts` instead of being copied into
-four components, one of which had drifted enough to blank the CAD and CHF
-charts. The open-interest read also matches a report date to the last trading
-close on or before it, so a Tuesday stamp no longer leaves it permanently
-"unavailable".
+Two smaller corrections: the dollar-complex read derives USD bias the same way
+for every FX future — a long foreign-currency futures book is a stronger foreign
+currency and a weaker dollar, so long CAD futures reads as USD offered — with
+DXY the only direct dollar read. The Yahoo price symbol table lives in
+`instruments.ts` instead of being copied into four components, one of which had
+drifted enough to blank the CAD and CHF charts. The open-interest read also
+matches a report date to the last trading close on or before it, so a Tuesday
+stamp no longer leaves it permanently "unavailable".
 
 ### What the backtest cannot see
 
@@ -126,7 +127,7 @@ rule it implements is traceable to a public source in
 
 ### What the score excludes
 
-Four inputs are deliberately outside the stance, because his public material
+Five inputs are deliberately outside the stance, because his public material
 never makes them part of the COT call:
 
 | Excluded from the score | Why | Where it still appears |
@@ -134,14 +135,16 @@ never makes them part of the COT call:
 | Change in exchange open interest | His report prints the group's own total size instead; no OI rule exists in any public source | "Open interest read (context only)" card |
 | Retail / non-reportable crowd | Retail is a separate sentiment tool for him | "Retail divergence (separate tool)" card and a warning flag |
 | Commercial extremes as contrarian weight | He calls an extreme fuel for profit taking, not a reversal | Commercial book confirms or counters by one point, as inverse context |
+| Distribution / top-risk as a weighted setup | Two stretched books are his profit-taking context | "Distribution / top-risk context" checklist row and a flag |
 | BOS/CHOCH | He asks for a weekly trend or removed weekly supply | Execution detail under the signal, plus "Weekly structure" line |
 
 An extreme is also a record first: hitting the all-history high or low of the
 institutional net now scores as his record extreme, with the percentile as the
 fallback when it is not at a record. The confluence score is five checks, all on
 the institutional and commercial books — retail and open interest are not counted
-as agreement. `backtest.ts` mirrors the same rules, so the backtest tests what
-the app now shows.
+as agreement. A COT read is only ever `FORMING` or `WAITING`: nothing in this
+app reads price, so it never reports a confirmed or expired thesis.
+`backtest.ts` mirrors the same rules, so the backtest tests what the app shows.
 
 The White Oak difference (`woDiff = institutional net − commercial net`) is this
 app's own summary measure, and the guide says so rather than presenting it as a

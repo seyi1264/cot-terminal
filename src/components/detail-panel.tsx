@@ -93,15 +93,15 @@ function DetailBody({
   const zonesRef = useRef<ThesisZone[]>([]);
   const recent = useMemo(() => [...report.series].slice(-13).reverse(), [report.series]);
   const signalChecklist = useMemo(() => {
-    const distributionSetup = isDistributionSetup(report.woDiff, report.noncomm, report.comm, report.retail);
+    const distributionSetup = isDistributionSetup(report.woDiff, report.noncomm, report.comm);
     const commercialExit = hasCommercialExitContext(report.comm, report.woDiff, report.oiChange, report.series);
     // His accumulation read is the institutional book growing. Exchange open
     // interest is context in his material, so it is not required here.
     const freshAccumulation = report.noncomm.net > 0 && report.noncomm.flow.kind === "accum-long";
     return [
-      { label: "Distribution setup", active: distributionSetup, detail: "Commercial and large-spec books are stretched while retail remains net long; this is top-risk context, not a certainty trigger." },
-      { label: "Commercial unwind context", active: commercialExit, detail: "Commercial net shorts are shrinking while the positioning line rolls off a recent peak with contracting open interest. Context only: his public method does not score open interest, and price confirmation is not assessed here." },
-      { label: "Fresh large-spec accumulation", active: freshAccumulation, detail: "The institutions are adding longs. A COT accumulation pattern, not price confirmation." },
+      { label: "Distribution / top-risk context", active: distributionSetup, detail: "Commercial hedgers are short at a historical extreme while the institutions are long at one. His read is profit-taking fuel, not a reversal call, and it is context rather than a scored factor." },
+      { label: "Commercial unwind context", active: commercialExit, detail: "Commercial net shorts are shrinking while the positioning line rolls off a recent peak with contracting open interest. Context only: open interest is not scored and price is not read here." },
+      { label: "Fresh institutional accumulation", active: freshAccumulation, detail: "The institutions are adding longs. A COT accumulation pattern, not price confirmation." },
     ];
   }, [report]);
 
@@ -246,10 +246,8 @@ function DetailBody({
         <section className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
           <span className={cn(
             "inline-flex h-fit items-center justify-center rounded-full border px-3 py-1 text-[10px] font-semibold tracking-[0.14em]",
-            report.thesisStatus === "CONFIRMED" && "border-bid/40 bg-bid/10 text-bid",
-            report.thesisStatus === "ACTIVE" && "border-accent/50 bg-accent/10 text-accent",
-            report.thesisStatus === "FORMING" && "border-border bg-bg-subtle text-muted",
-            report.thesisStatus === "EXPIRED" && "border-offer/40 bg-offer/10 text-offer",
+            report.thesisStatus === "FORMING" && "border-accent/50 bg-accent/10 text-accent",
+            report.thesisStatus === "WAITING" && "border-border bg-bg-subtle text-muted",
           )}>{report.thesisStatus}</span>
           <div className="rounded-lg border border-accent/55 bg-[#272118] p-4 shadow-[0_0_0_1px_rgb(200_192_176_/_0.08)]">
             <div className="flex items-center gap-2 text-accent">
@@ -268,7 +266,7 @@ function DetailBody({
           pair={report.pair}
           stance={report.stance}
           positioning={{ net: report.noncomm.net, index: report.noncomm.index, dShort: report.noncomm.dShort, dNet: report.noncomm.dNet }}
-          weeklyTrend={forceRead.force?.weekly.trend ?? "range"}
+          weeklyTrend={forceRead.force ? forceRead.force.weekly.trend : null}
           confirmation={describePriceConfirmation(weeklyCandles)}
         />
 
@@ -304,11 +302,11 @@ function DetailBody({
             </ul>
           </div>
 
-          {isDistributionSetup(report.woDiff, report.noncomm, report.comm, report.retail) ? (
+          {isDistributionSetup(report.woDiff, report.noncomm, report.comm) ? (
             <div className="mt-4 rounded-lg border border-accent/55 bg-[#272118] p-4 text-sm leading-relaxed text-fg shadow-[0_0_0_1px_rgb(200_192_176_/_0.08)]">
               <span className="font-medium text-accent">Framework context:</span> this historically stretched pattern can read as a
-              distribution / top-risk setup when commercials are short while specs and retail are long.
-              It is a useful context flag, not a certainty trigger by itself.
+              distribution / top-risk setup when commercial hedgers are short at an extreme while the institutions are long at one.
+              It is his profit-taking context, not a certainty trigger by itself.
             </div>
           ) : null}
           {report.symbol === "DXY" && report.comm.net < 0 && report.noncomm.net > 0 ? (
@@ -391,7 +389,7 @@ function DetailBody({
             ) : null}
             {pressure ? (
               <div className="rounded-lg border border-border bg-bg p-3">
-                <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">COT pressure</p>
+                <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">Positioning pressure (own measure)</p>
                 <p className="mt-2 font-medium text-fg">{pressure.state}</p>
                 <p className="mt-2 text-xs text-fg">Cross-reference: {pressure.crossReference}</p>
                 <p className="mt-2 text-xs leading-relaxed text-muted">{pressure.alert}</p>
@@ -402,7 +400,7 @@ function DetailBody({
 
         {sherlock.length ? (
           <section className="rounded-lg border border-border bg-bg p-4">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">Sherlock process</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">Sherlock process (his Level One checklist)</p>
             <div className="mt-3 space-y-2">
               {sherlock.map((step) => (
                 <div key={step.label} className="flex gap-3 rounded-md border border-border bg-bg-elevated p-2.5">
@@ -456,7 +454,7 @@ function DetailBody({
               </div>
               <div className="text-right">
                 <p className="font-mono text-2xl text-fg">{confluence.score}/{confluence.total}</p>
-                <p className="text-[10px] uppercase tracking-[0.12em] text-muted">COT factors active</p>
+                <p className="text-[10px] uppercase tracking-[0.12em] text-muted">Checks active</p>
               </div>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-muted">{confluence.summary}</p>
@@ -479,7 +477,7 @@ function DetailBody({
           </section>
         ) : null}
 
-        <IndexBar value={report.woIndex} label="White Oak difference, all-history index (0–100)" />
+        <IndexBar value={report.woIndex} label="WO difference percentile, this market's own history (0–100)" />
 
         <div className="grid gap-3 md:grid-cols-3">
           <GroupStats
@@ -505,10 +503,11 @@ function DetailBody({
         </section>
 
         <section>
-          <h3 className="mb-3 font-display text-lg text-fg">WO difference</h3>
+          <h3 className="mb-3 font-display text-lg text-fg">WO difference (this app&apos;s own measure)</h3>
           <p className="mb-3 max-w-prose text-sm text-muted">
-            Non-commercial net minus commercial net. Two minuses make a plus: specs long and
-            commercials short reads as a combined institutional bid.
+            Institutional net minus commercial net. Two minuses make a plus: institutions long while
+            hedgers are short reads as a combined institutional bid. Kevin Araujo does not publish this
+            number.
           </p>
           <WoChart series={report.series} />
         </section>
@@ -520,9 +519,9 @@ function DetailBody({
               <thead className="bg-bg-subtle text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Week</th>
-                  <th className="px-3 py-2 font-medium">NC net</th>
-                  <th className="px-3 py-2 font-medium">Comm net</th>
-                  <th className="px-3 py-2 font-medium">Retail</th>
+                  <th className="px-3 py-2 font-medium">Institutions</th>
+                  <th className="px-3 py-2 font-medium">Hedgers</th>
+                  <th className="px-3 py-2 font-medium">Small traders</th>
                   <th className="px-3 py-2 font-medium">WO diff</th>
                 </tr>
               </thead>
@@ -561,25 +560,25 @@ function SynthesisPanel({ report }: { report: InstrumentReport }) {
   const directional = pairStance === "bid" || pairStance === "strong-bid";
   const bearish = pairStance === "offer" || pairStance === "strong-offer";
   const watchFor = directional
-    ? `A reaction from a trader-mapped demand zone, followed by bullish alignment on the entry timeframe. COT context: ${report.zone?.label.toLowerCase() ?? "not assessed"}.`
+    ? `A reaction from a mapped demand zone, followed by his weekly uptrend and an execution trigger. COT context: ${report.zone?.label.toLowerCase() ?? "not assessed"}.`
     : bearish
-      ? `A rejection from a trader-mapped supply zone, followed by bearish alignment on the entry timeframe. COT context: ${report.zone?.label.toLowerCase() ?? "not assessed"}.`
+      ? `A rejection from a mapped supply zone, followed by his weekly downtrend and an execution trigger. COT context: ${report.zone?.label.toLowerCase() ?? "not assessed"}.`
       : "A fresh supply or demand break that moves the positioning read out of balance.";
   const invalidate = directional
-    ? "A close through the trader-marked demand-zone invalidation, or the large-spec positioning behind the pair bias unwinding."
+    ? "A close through the mapped demand-zone invalidation, or the institutional positioning behind the bias unwinding."
     : bearish
-      ? "A close through the trader-marked supply-zone invalidation, or the large-spec positioning behind the pair bias unwinding."
-      : "No directional trigger appears; the thesis remains a wait state rather than a trade.";
+      ? "A close through the mapped supply-zone invalidation, or the institutional positioning behind the bias unwinding."
+      : "No directional read appears; his answer stays with waiting.";
 
   return (
     <section className="border-l-2 border-accent/60 pl-4">
       <div className="flex items-center justify-between gap-4">
-        <h3 className="text-sm font-semibold text-fg">Trade plan</h3>
-        <span className="font-mono text-xs text-muted">{report.confluence ? `${report.confluence.score}/${report.confluence.total} factors` : "No score"}</span>
+        <h3 className="text-sm font-semibold text-fg">Thesis and invalidation</h3>
+        <span className="font-mono text-xs text-muted">{report.confluence ? `${report.confluence.score}/${report.confluence.total} checks` : "No score"}</span>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div><p className="text-[10px] uppercase tracking-[0.12em] text-bid">Watch for</p><p className="mt-1 text-sm leading-relaxed text-muted">{watchFor}</p></div>
-        <div><p className="text-[10px] uppercase tracking-[0.12em] text-offer">Thesis fails if</p><p className="mt-1 text-sm leading-relaxed text-muted">{invalidate}</p></div>
+        <div><p className="text-[10px] uppercase tracking-[0.12em] text-bid">What confirms it</p><p className="mt-1 text-sm leading-relaxed text-muted">{watchFor}</p></div>
+        <div><p className="text-[10px] uppercase tracking-[0.12em] text-offer">What invalidates it</p><p className="mt-1 text-sm leading-relaxed text-muted">{invalidate}</p></div>
       </div>
     </section>
   );
@@ -629,8 +628,8 @@ function TradingSignalPanel({
   pair: string;
   stance: InstrumentReport["stance"];
   positioning: { net: number; index: number; dShort: number; dNet: number };
-  /** His weekly trend, from the same force read the panel shows. */
-  weeklyTrend: "up" | "down" | "range";
+  /** His weekly trend, from the same force read the panel shows; null when the weekly history is unavailable. */
+  weeklyTrend: "up" | "down" | "range" | null;
   /** His weekly structure in plain words, in place of BOS/CHOCH. */
   confirmation: string;
 }) {
@@ -643,38 +642,48 @@ function TradingSignalPanel({
   const priceConfirmed = insideZone && previousClose !== null && currentPrice !== null
     && ((zoneDirection === "demand" && currentPrice > previousClose)
       || (zoneDirection === "supply" && currentPrice < previousClose));
-  const priceActionConfirmed = market.priceAction?.aligned === true
-    && ((zoneDirection === "demand" && market.priceAction.direction === "Bullish")
-      || (zoneDirection === "supply" && market.priceAction.direction === "Bearish"));
+  // The monthly/weekly/daily/4H/1H reads are his top-down sequence: the weekly
+  // trend is the confirmation, and a trigger on an execution timeframe only
+  // times the entry once that trend exists.
+  const entryTrigger = market.priceAction
+    ? (["daily", "fourHour", "oneHour"] as const)
+        .map((timeframe) => market.priceAction!.timeframes[timeframe])
+        .find((read) => read.confirmed
+          && ((zoneDirection === "demand" && read.structure === "Bullish")
+            || (zoneDirection === "supply" && read.structure === "Bearish")))
+    : undefined;
+  const entryTriggered = entryTrigger !== undefined;
   const aligned = signal.label === "COT context aligned";
   const cotSupportsZone = zoneDirection !== undefined && doesStanceSupportZone(pair, stance, zoneDirection);
   // His entry rule in plain words: the weekly trend has to form in the
   // direction of the zone. A demand entry needs the weekly trend up; a supply
-  // entry needs it down. BOS/CHOCH is kept below as the execution detail.
+  // entry needs it down. BOS/CHOCH only times it, and it is not the trigger.
   const weeklyTrendConfirms = (zoneDirection === "demand" && weeklyTrend === "up")
     || (zoneDirection === "supply" && weeklyTrend === "down");
-  const action = aligned && cotSupportsZone && priceConfirmed && weeklyTrendConfirms && priceActionConfirmed
+  const action = aligned && cotSupportsZone && priceConfirmed && weeklyTrendConfirms && entryTriggered
     ? zoneDirection === "demand" ? "LONG" : "SHORT"
     : "WAIT";
   const tone = action === "LONG" ? "border-bid/40 bg-bid/10" : action === "SHORT" ? "border-offer/40 bg-offer/10" : "border-accent/40 bg-accent/10";
   const actionTone = action === "LONG" ? "text-bid" : action === "SHORT" ? "text-offer" : "text-accent";
   const summary = market.status === "loading"
-    ? "Checking current price and your saved institutional zone."
+    ? "Checking current price and your saved chart zone."
     : market.status === "unavailable"
-      ? "Live price confirmation is unavailable. COT data is context only; no trade signal is issued."
+      ? "Live price is unavailable, so none of his confirmation steps can be checked. COT data is context only; no label is issued."
       : !market.zone
-        ? "No active saved supply or demand zone exists for this instrument. Save and validate a zone before considering an entry."
+        ? "No saved supply or demand zone exists for this instrument. His read needs a mapped zone first."
         : !cotSupportsZone
-          ? `The saved ${market.zone.direction} zone conflicts with the current COT bias for ${pair}. Wait for alignment before considering an entry.`
+          ? `The saved ${market.zone.direction} zone conflicts with the COT bias for ${pair}. His answer is to wait for the two to agree.`
         : !insideZone
-          ? `Price is not inside the saved ${market.zone.direction} zone. Wait for price to reach the zone before looking for confirmation.`
-          : !priceConfirmed
-            ? "Price is inside the saved zone, but the latest move has not confirmed the zone direction yet."
+          ? `Price is not inside the saved ${market.zone.direction} zone yet. In his method the zone has to be reached before it can react.`
+          : weeklyTrend === null
+            ? "Weekly price history is unavailable, so his weekly trend cannot be read. Without it there is no label."
             : !weeklyTrendConfirms
-              ? `No weekly trend has formed in the direction of this ${market.zone.direction} zone yet. ${zoneDirection === "demand" ? "He waits for the weekly uptrend, or for weekly supply to be removed, before a long." : "He waits for the weekly downtrend, or for weekly demand to be removed, before a short."}`
-              : !priceActionConfirmed
-                ? "The weekly trend agrees, but the lower timeframes have not produced the entry trigger yet."
-            : signal.summary;
+              ? `No weekly ${market.zone.direction === "demand" ? "uptrend has formed" : "downtrend has formed"} in the direction of this ${market.zone.direction} zone yet. ${zoneDirection === "demand" ? "In his words, a weekly uptrend has to form, or weekly supply has to be removed, before a long." : "In his words, a weekly downtrend has to form, or weekly demand has to be removed, before a short."}`
+              : !priceConfirmed
+                ? "Price is inside the saved zone and the weekly trend agrees, but the zone has not been reacted to yet."
+                : !entryTriggered
+                  ? "The weekly trend and the zone agree; no execution timeframe has produced a confirmed BOS or CHOCH trigger yet."
+                  : signal.summary;
   return (
     <section className={`rounded-lg border p-4 ${tone}`} aria-label="Trading signal">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -705,7 +714,7 @@ function TradingSignalPanel({
         <div className="mt-3 space-y-3">
       {market.priceAction ? (
         <div className="mt-3 space-y-2 text-xs text-muted">
-          <p>Lower timeframes, as execution detail. His confirmation is the weekly structure above; these shift labels (BOS/CHOCH) only time the entry once a weekly trend exists.</p>
+          <p>Lower timeframes are execution detail. His confirmation is the weekly structure above; these shift labels (BOS/CHOCH) only time the entry once a weekly trend exists, and they have no verdict of their own.</p>
           <p>{market.priceAction.summary}</p>
           <div className="grid gap-2 sm:grid-cols-5">
             {(["monthly", "weekly", "daily", "fourHour", "oneHour"] as const).map((timeframe) => {

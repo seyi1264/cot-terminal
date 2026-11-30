@@ -334,8 +334,8 @@ function Replay({ report, reports, index, onCodeChange, onIndexChange, onSelect 
     </div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Metric label="WO difference" value={point ? formatSigned(point.w) : "—"} />
-      <Metric label="Net specs" value={point ? formatSigned(point.n) : "—"} />
-      <Metric label="Commercials" value={point ? formatSigned(point.c) : "—"} />
+      <Metric label="Institutional net" value={point ? formatSigned(point.n) : "—"} />
+      <Metric label="Commercial net" value={point ? formatSigned(point.c) : "—"} />
       <Metric label="Open interest" value={point ? point.o.toLocaleString() : "—"} />
       <div className="col-span-full mt-2 grid gap-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(16rem,0.7fr)]">
         <div className="rounded-lg bg-bg p-4 shadow-[var(--shadow-border)]">

@@ -75,8 +75,8 @@ export function percentile(value: number, window: number[]): number {
   return ((value - min) / (max - min)) * 100;
 }
 
-function isDistributionSetup(nc: GroupSnapshot, comm: GroupSnapshot, retail: GroupSnapshot, woDiff: number): boolean {
-  return comm.net < 0 && nc.net > 0 && retail.net > 0 && woDiff > 0 && comm.index <= 35 && nc.index >= 65;
+function isDistributionSetup(nc: GroupSnapshot, comm: GroupSnapshot, woDiff: number): boolean {
+  return comm.net < 0 && nc.net > 0 && woDiff > 0 && comm.index <= 35 && nc.index >= 65;
 }
 
 function classifyFlow(dLong: number, dShort: number, dNet: number, net: number, group: TraderGroup): FlowReading {
@@ -231,7 +231,6 @@ function scoreReading(
   woIndex: number,
   nc: GroupSnapshot,
   comm: GroupSnapshot,
-  retail: GroupSnapshot,
 ): { score: number; stance: Stance; distribution: boolean } {
   let score = 0;
 
@@ -248,8 +247,8 @@ function scoreReading(
   else if (woIndex <= 20) score -= 2;
   else if (woIndex <= 35) score -= 1;
 
-  const distribution = isDistributionSetup(nc, comm, retail, woDiff);
-  if (distribution) score -= 2;
+  // Distribution / top-risk is his context, never a scored factor.
+  const distribution = isDistributionSetup(nc, comm, woDiff);
 
   if (nc.flow.kind === "accum-long" || nc.flow.kind === "cover-short") score += 1;
   if (nc.flow.kind === "accum-short" || nc.flow.kind === "profit-long" || nc.flow.kind === "fade-long") score -= 1;
@@ -259,7 +258,6 @@ function scoreReading(
   if (comm.net > 0 && nc.net < 0) score -= 1;
 
   score = Math.max(-10, Math.min(10, score));
-  if (distribution && score > 5) score = 5;
 
   let stance: Stance = "balanced";
   if (score >= 6) stance = "strong-bid";
@@ -283,13 +281,11 @@ export function buildDirectionalSignal(
   const commercialHedge = comm.net < 0 ? "BULLISH" : comm.net > 0 ? "BEARISH" : "MIXED";
   return {
     action: "WAIT",
-    label: distribution
-      ? "COT context conflicted"
-      : institutional === commercialHedge && institutional !== "MIXED"
-        ? "COT context aligned"
-        : institutional === "MIXED" || commercialHedge === "MIXED"
-          ? "Insufficient confirmation"
-          : "COT context conflicted",
+    label: institutional === commercialHedge && institutional !== "MIXED"
+      ? "COT context aligned"
+      : institutional === "MIXED" || commercialHedge === "MIXED"
+        ? "Insufficient confirmation"
+        : "COT context conflicted",
     summary: distribution
       ? "The book is turning while price is still near its high: profit taking or distribution."
       : "Positioning provides a directional storyline that still requires price confirmation.",
@@ -325,7 +321,7 @@ export function readingAt(
   const retail = snapshotAt(prints, index, "retail", window);
   const woDiff = latest.woDiff;
   const woIndex = percentile(woDiff, woWindow);
-  const { score, stance, distribution } = scoreReading(woDiff, woIndex, noncomm, comm, retail);
+  const { score, stance, distribution } = scoreReading(woDiff, woIndex, noncomm, comm);
 
   return {
     index,

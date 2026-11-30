@@ -13,14 +13,19 @@ export const COT_GROUP_LABELS = {
   },
   retail: {
     label: "Non-reportable",
-    subtitle: "Small traders / retail",
-    detail: "This is the small-trader book, often crowded at extremes.",
+    subtitle: "Small traders below the CFTC reporting threshold",
+    detail: "This is the small-trader book: a separate sentiment tool, never part of the COT score.",
   },
 } as const;
 
 export type Stance = "strong-bid" | "bid" | "balanced" | "offer" | "strong-offer";
 
-export type ThesisStatus = "FORMING" | "ACTIVE" | "CONFIRMED" | "EXPIRED";
+/**
+ * A COT read is only ever forming or waiting: this app never sees the price
+ * confirmation his method requires, so it cannot report a confirmed or expired
+ * thesis.
+ */
+export type ThesisStatus = "FORMING" | "WAITING";
 
 export type TriggerLogic = {
   label: string;

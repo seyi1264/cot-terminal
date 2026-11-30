@@ -74,7 +74,7 @@ test("watch alerts prioritize methodology confluence and trigger logic over raw 
         woIndex: 82,
         woAvg13: 14000,
         stance: "bid",
-        thesisStatus: "ACTIVE",
+        thesisStatus: "FORMING",
         triggerLogic: { label: "STRONG BID", rule: "Trigger matched", matched: true },
         tradingSignal: { action: "WAIT", label: "COT context aligned", summary: "", institutional: "BULLISH", commercialHedge: "BULLISH" },
         positioningWarning: { level: "watch", title: "CFTC positioning is at an extreme", summary: "Positioning context only" },
@@ -84,7 +84,7 @@ test("watch alerts prioritize methodology confluence and trigger logic over raw 
         flags: ["Strong bid"],
         series: [],
         storyline: { whoInControl: "buyers", controlShift: "large weekly positioning shift", cycle: "mid-expansion", confirmation: "confirms", summary: "Positioning shift supports the COT read" },
-        confluence: { score: 5, total: 6, label: "HIGH CONFLUENCE", summary: "Strong confluence", checks: [] },
+        confluence: { score: 5, total: 5, label: "HIGH CONFLUENCE", summary: "Strong confluence", checks: [] },
       };
   const alerts = getWatchAlerts(
     [report],

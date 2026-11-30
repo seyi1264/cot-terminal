@@ -88,7 +88,7 @@ export function WhiteOakMethodReplay({
             <p className="mt-1">{historicalReport.storyline?.summary}</p>
             <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 font-mono tabular text-[11px] sm:grid-cols-4">
               <p>WO diff <span className="text-fg">{formatSigned(historicalReport.woDiff)}</span></p>
-              <p>Specs net <span className="text-fg">{formatSigned(historicalReport.noncomm.net)}</span></p>
+              <p>Institutional net <span className="text-fg">{formatSigned(historicalReport.noncomm.net)}</span></p>
               <p>Commercial net <span className="text-fg">{formatSigned(historicalReport.comm.net)}</span></p>
               <p>Retail net <span className="text-fg">{formatSigned(historicalReport.retail.net)}</span></p>
             </div>

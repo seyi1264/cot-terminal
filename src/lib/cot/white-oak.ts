@@ -18,13 +18,18 @@ import type {
 const AVG_WINDOW = 13;
 const FLOW_EPS = 80;
 
+/**
+ * Distribution / top-risk is a read of the two reportable books only: the
+ * commercial book short at the low end of its range while the institutions are
+ * long at the high end. Retail is a separate sentiment tool in his material, so
+ * it is not part of this test.
+ */
 export function isDistributionSetup(
   woDiff: number,
   nc: GroupSnapshot,
   comm: GroupSnapshot,
-  retail: GroupSnapshot,
 ): boolean {
-  return comm.net < 0 && nc.net > 0 && retail.net > 0 && woDiff > 0 && comm.index <= 35 && nc.index >= 65;
+  return comm.net < 0 && nc.net > 0 && woDiff > 0 && comm.index <= 35 && nc.index >= 65;
 }
 
 export function hasCommercialExitContext(
@@ -387,7 +392,9 @@ function rowsToPrints(rows: CotRawRow[]): WeeklyPrint[] {
  * - retail (non-reportable): his retail input is a separate sentiment tool;
  * - commercial extremes: he calls an extreme fuel for profit taking, not a
  *   contrarian bid, so the commercial book confirms the institutional read
- *   instead of scoring against it.
+ *   instead of scoring against it;
+ * - distribution / top-risk: two stretched books are his context, so the flag
+ *   is reported and nothing is added to or taken from the score.
  *
  * An extreme is also a record first: banking a record high or low of the
  * institutional net replaces the old percentile-only tier.
@@ -399,7 +406,6 @@ function scoreReading(
   comm: GroupSnapshot,
   retail: GroupSnapshot,
   oiChange: number,
-  series: SeriesPoint[],
 ): { score: number; stance: Stance; flags: string[] } {
   let score = 0;
   const flags: string[] = [];
@@ -419,18 +425,17 @@ function scoreReading(
   else if (woIndex <= 20) score -= 2;
   else if (woIndex <= 35) score -= 1;
 
-  const distributionTop = isDistributionSetup(woDiff, nc, comm, retail);
+  const distributionTop = isDistributionSetup(woDiff, nc, comm);
   if (distributionTop) {
-    score -= 2;
     flags.push(
-      "Commercials are short while non-commercials and retail are long — his profit-taking / distribution context, not an entry",
+      "Commercial hedgers are short at a historical extreme while the institutions are long at one — his distribution / profit-taking context, which is fuel for the next move and not an entry",
     );
   }
 
   if (nc.flow.kind === "accum-long" || nc.flow.kind === "cover-short") score += 1;
   if (nc.flow.kind === "cover-short" && nc.index <= 30) {
     flags.push(
-      "Large specs are covering shorts from an extreme — the rally may be relief-driven; require fresh demand to hold before treating it as a new bullish trend",
+      "The institutions are covering shorts from an extreme — the rally may be relief-driven; require a weekly uptrend to form before treating it as a new trend",
     );
   }
   if (nc.flow.kind === "accum-short" || nc.flow.kind === "profit-long" || nc.flow.kind === "fade-long") score -= 1;
@@ -457,7 +462,6 @@ function scoreReading(
   }
 
   score = Math.max(-10, Math.min(10, score));
-  if (distributionTop && score > 5) score = 5;
   let stance: Stance = "balanced";
   if (score >= 6) stance = "strong-bid";
   else if (score >= 3) stance = "bid";
@@ -469,10 +473,9 @@ function scoreReading(
 function buildTradingSignal(
   comm: GroupSnapshot,
   noncomm: GroupSnapshot,
-  retail: GroupSnapshot,
   woDiff: number,
 ): InstrumentReport["tradingSignal"] {
-  const distribution = isDistributionSetup(woDiff, { ...noncomm }, comm, retail);
+  const distribution = isDistributionSetup(woDiff, noncomm, comm);
   // White Oak's own words: non-commercials are "the institutions", the largest
   // bankers and hedge funds; commercials are hedgers read as inverse context.
   const institutional = noncomm.net > 0 && noncomm.dNet > 0
@@ -487,7 +490,11 @@ function buildTradingSignal(
       : "MIXED";
   return {
     action: "WAIT",
-    label: distribution ? "COT context conflicted" : institutional === commercialHedge && institutional !== "MIXED" ? "COT context aligned" : institutional === "MIXED" || commercialHedge === "MIXED" ? "Insufficient confirmation" : "COT context conflicted",
+    label: institutional === commercialHedge && institutional !== "MIXED"
+      ? "COT context aligned"
+      : institutional === "MIXED" || commercialHedge === "MIXED"
+        ? "Insufficient confirmation"
+        : "COT context conflicted",
     summary: distribution
       ? "Positioning is historically stretched: the book is turning while price is still near its high. In White Oak's read that is profit taking or distribution, and the closing book is fuel for the next move rather than an entry. Wait for price to confirm."
       : institutional === commercialHedge && institutional !== "MIXED"
@@ -511,19 +518,19 @@ function buildPositioningWarning(
   const longProfitTaking = noncomm.flow.kind === "profit-long" || noncomm.flow.kind === "fade-long";
   const shortCovering = noncomm.flow.kind === "cover-short";
 
-  if (longExtreme && (longProfitTaking || retailLongCrowded || oiChange < 0)) {
+  if (longExtreme && (longProfitTaking || retailLongCrowded)) {
     return {
       level: "warning",
-      title: "CFTC warning: long positioning is stretched",
-      summary: `Large traders are near the upper end of their historical positioning range${longProfitTaking ? " and taking profit on longs" : ""}${retailLongCrowded ? "; retail is also crowded long" : ""}${oiChange < 0 ? "; open interest is contracting" : ""}. Treat this as reversal or distribution risk, then require price rejection from a mapped supply zone before acting.`,
+      title: "CFTC warning: institutional longs are stretched",
+      summary: `The institutions are near the upper end of their historical positioning range${longProfitTaking ? " and taking profit on longs" : ""}${retailLongCrowded ? "; small traders are crowded long as well" : ""}${oiChange < 0 ? "; open interest is contracting, which is context only" : ""}. His read is profit-taking fuel, not a reversal: price still has to reject a mapped supply zone before anything changes.`,
     };
   }
 
-  if (shortExtreme && (shortCovering || retailShortCrowded || oiChange < 0)) {
+  if (shortExtreme && (shortCovering || retailShortCrowded)) {
     return {
       level: "warning",
-      title: "CFTC warning: short positioning is stretched",
-      summary: `Large traders are near the lower end of their historical positioning range${shortCovering ? " and covering shorts" : ""}${retailShortCrowded ? "; retail is also crowded short" : ""}${oiChange < 0 ? "; open interest is contracting" : ""}. Treat any rally as unconfirmed relief until price holds a mapped demand zone.`,
+      title: "CFTC warning: institutional shorts are stretched",
+      summary: `The institutions are near the lower end of their historical positioning range${shortCovering ? " and covering shorts" : ""}${retailShortCrowded ? "; small traders are crowded short as well" : ""}${oiChange < 0 ? "; open interest is contracting, which is context only" : ""}. Treat any rally as unconfirmed relief until his weekly trend forms.`,
     };
   }
 
@@ -531,14 +538,14 @@ function buildPositioningWarning(
     return {
       level: "watch",
       title: "CFTC positioning is at an extreme",
-      summary: `The positioning index is ${woIndex.toFixed(0)}. Extreme readings identify a market to watch closely, not a reversal entry; use price and a mapped supply or demand zone for confirmation.`,
+      summary: `The WO-difference percentile is ${woIndex.toFixed(0)}. An extreme is a record to watch and the fuel for profit taking, not a reversal entry; price has to form a weekly trend or remove weekly supply first.`,
     };
   }
 
   return {
     level: "neutral",
     title: "No CFTC extreme warning",
-    summary: `Positioning is inside the historical range at ${woIndex.toFixed(0)}. Follow the institutional direction, but wait for a price-confirmed zone before acting.`,
+    summary: `Positioning sits at the ${woIndex.toFixed(0)}th percentile of its own history. Follow the institutional direction, but price still has to confirm.`,
   };
 }
 
@@ -577,26 +584,26 @@ function narrative(
     woIndex <= 35 ? "leaning offer versus the all-history range" :
     "mid-range — not an extreme";
 
-  const distributionSetup = isDistributionSetup(woDiff, nc, comm, retail)
-      ? "Commercial and large-spec books are historically stretched while retail remains net long, a distribution / top-risk context where the market may be selling into speculative demand."
-      : "The positioning is not yet a clean distribution setup; the book remains mixed and needs chart confirmation.";
+  const distributionSetup = isDistributionSetup(woDiff, nc, comm)
+      ? "Commercial hedgers are short at a historical extreme while the institutions are long at one: his distribution / top-risk context, where the closing book is fuel for the next move rather than a reversal call."
+      : "This is not a distribution setup; the two reportable books are not both at an extreme.";
 
-  const hedgeFundCycle =
+  const institutionalCycle =
     comm.net < 0 && nc.net > 0
-      ? "The hedge-fund cycle is often: trapped shorts, forced short covering, trend flip, then speculative expansion at the top of the move."
-      : "The hedge-fund cycle is still unfolding, and the signal must be checked against the chart before assuming a full trend change.";
+      ? "The institutional cycle he describes is: trapped shorts, forced short covering, a trend flip, then expansion as the institutions add at the top of the move."
+      : "The institutional cycle is still unfolding, and positioning alone does not say which part of it comes next.";
 
   const parts = [
-    `Non-commercials are net ${formatSigned(nc.net)} and ${nc.flow.label.toLowerCase()} this week (${formatSigned(nc.dNet)}).`,
-    `Commercials are net ${formatSigned(comm.net)} — ${comm.flow.woLabel.toLowerCase()} (${formatSigned(comm.dNet)}).`,
-    `Retail (non-reportable) sits net ${formatSigned(retail.net)}, ${retail.flow.label.toLowerCase()}.`,
-    `White Oak difference (large-spec net minus commercial net) is ${formatSigned(woDiff)}, index ${woIndex.toFixed(0)} — ${extreme}.`,
+    `Non-commercials (his institutions) are net ${formatSigned(nc.net)} and ${nc.flow.label.toLowerCase()} this week (${formatSigned(nc.dNet)}).`,
+    `Commercials (hedgers, inverse context) are net ${formatSigned(comm.net)} — ${comm.flow.woLabel.toLowerCase()} (${formatSigned(comm.dNet)}).`,
+    `Non-reportable (small traders) sit net ${formatSigned(retail.net)}, ${retail.flow.label.toLowerCase()}; a separate sentiment tool, not part of the COT score.`,
+    `WO difference (institutional net minus commercial net, this app's own measure) is ${formatSigned(woDiff)}, ${woIndex.toFixed(0)}th percentile of its own history — ${extreme}.`,
     distributionSetup,
-    hedgeFundCycle,
+    institutionalCycle,
   ];
   if (flags[0]) parts.push(flags[0] + ".");
   parts.push(
-    "The key distinction: short covering is a passive profit-taking move with falling open interest, while fresh long accumulation is a stronger conviction move with rising open interest. Confirm the read with the chart's demand and supply before acting.",
+    "The distinction his material makes is the phase, not the size: institutions cutting shorts at an extreme is the profit-taking part of the cycle, while fresh institutional long accumulation is the expansion part. Either one still needs price to form a weekly trend or remove weekly supply before it becomes a trade.",
   );
   return { headline, body: parts.join(" ") };
 }
@@ -606,7 +613,6 @@ function buildStoryline(
   woDiffChange: number,
   nc: GroupSnapshot,
   comm: GroupSnapshot,
-  retail: GroupSnapshot,
   stance: Stance,
 ): {
   whoInControl: "buyers" | "sellers" | "mixed";
@@ -623,7 +629,7 @@ function buildStoryline(
     "stable";
 
   const cycle =
-    isDistributionSetup(woDiff, nc, comm, retail) ? "distribution" :
+    isDistributionSetup(woDiff, nc, comm) ? "distribution" :
     comm.net > 0 && nc.net > 0 && woDiff > 0 ? "early accumulation" :
     nc.net > 0 && comm.net < 0 ? "mid-expansion" :
     comm.net > 0 && nc.net < 0 ? "exhaustion" :
@@ -638,10 +644,10 @@ function buildStoryline(
 
   const summary =
     whoInControl === "buyers"
-      ? "The combined COT positioning leans bid: large specs are net long relative to commercial hedging. Price structure still needs separate confirmation."
+      ? "The combined COT positioning leans bid: the institutions are net long while commercial hedgers are net short. His read still needs price to form a weekly trend."
       : whoInControl === "sellers"
-        ? "The combined COT positioning leans offered: large specs are net short relative to commercial hedging. Price structure still needs separate confirmation."
-        : "COT positioning is mixed; this report does not infer price control without market-chart evidence.";
+        ? "The combined COT positioning leans offered: the institutions are net short while commercial hedgers are net long. His read still needs price to form a weekly trend."
+        : "The two books are mixed, so the report does not establish control on its own; his answer is to wait for the chart.";
 
   return { whoInControl, controlShift, cycle, confirmation, summary };
 }
@@ -676,28 +682,34 @@ export function buildTriggerLogic(
   if (stance === "strong-bid") {
     return {
       label: "STRONG BID",
-      rule: "WO index > 75 AND commercial net is negative (corporate hedging a rise) AND non-commercial net is positive (institutional long).",
+      rule: "WO-difference percentile above 75 AND commercial net negative (hedgers positioned for a rise) AND institutional net positive.",
       matched: strongBidMatched,
     };
   }
   if (stance === "strong-offer") {
     return {
       label: "STRONG OFFER",
-      rule: "WO index < 25 AND commercial net is positive (corporate hedging a decline) AND non-commercial net is negative (institutional short).",
+      rule: "WO-difference percentile below 25 AND commercial net positive (hedgers positioned for a decline) AND institutional net negative.",
       matched: woIndex < 25 && comm.net > 0 && noncomm.net < 0,
     };
   }
   return {
     label: stance === "balanced" ? "WAIT" : stance === "bid" ? "BID" : "OFFER",
-    rule: "This directional COT stance is a bias, not a complete trigger; a mapped price zone and price confirmation are still required before entry.",
+    rule: "This directional COT bias is a storyline, not a complete trigger; his method still needs a mapped price zone and a weekly trend before anything is called.",
     matched: false,
   };
 }
 
+/**
+ * A COT read can only ever be forming: the report says what the book did, and
+ * his method keeps the label at WAIT until price forms a weekly trend. There is
+ * no "confirmed" or "expired" state in this app, because nothing here reads
+ * price.
+ */
 function buildThesisStatus(
   stance: Stance,
 ): ThesisStatus {
-  return stance === "balanced" ? "EXPIRED" : "FORMING";
+  return stance === "balanced" ? "WAITING" : "FORMING";
 }
 
 function buildTrendlineRead(): {
@@ -710,7 +722,7 @@ function buildTrendlineRead(): {
     status: "Not assessed",
     direction: "Not assessed",
     alignment: "Not assessed",
-    summary: "A COT positioning index is not a price trendline. Assess market structure separately before treating the thesis as confirmed.",
+    summary: "A COT positioning percentile is not a price trendline. Assess market structure separately before treating the thesis as confirmed.",
   };
 }
 
@@ -778,10 +790,10 @@ function buildPressureStatus(pair: string, woDiff: number, stance: Stance): {
     state,
     crossReference,
     alert: crossReference === "Aligned"
-      ? "Pressure is supporting the current positioning thesis; keep the trade plan anchored to the active zone."
+      ? "Pressure agrees with the positioning read. His method still asks for a mapped zone and a weekly trend before any label."
       : crossReference === "Diverging"
-        ? "Pressure is starting to contradict the thesis; wait for the next confirmation event before stepping in."
-        : "Pressure is mixed and the setup is not ready to act upon yet.",
+        ? "Pressure is starting to contradict the positioning read. His answer in that state is to wait."
+        : "Pressure is mixed, so the positioning read is not yet usable on its own.",
   };
 }
 
@@ -866,19 +878,18 @@ export function analyzeInstrument(
     comm,
     retail,
     latest.oiChange,
-    series,
   );
   if (retailDiverging) {
     flags.push(
       woDiff >= 0
-        ? "Retail divergence — small specs fading the bid; a separate sentiment warning, not a COT signal"
-        : "Retail divergence — small specs chasing the offer; a separate sentiment warning, not a COT signal",
+        ? "Retail divergence — small traders fading the bid; a separate sentiment warning, not a COT signal"
+        : "Retail divergence — small traders chasing the offer; a separate sentiment warning, not a COT signal",
     );
   }
-  const tradingSignal = buildTradingSignal(comm, nc, retail, woDiff);
+  const tradingSignal = buildTradingSignal(comm, nc, woDiff);
   const positioningWarning = buildPositioningWarning(nc, retail, woIndex, latest.oiChange);
   const { headline, body } = narrative(def, nc, comm, retail, woDiff, woIndex, stance, flags);
-  const storyline = buildStoryline(woDiff, woDiffChange, nc, comm, retail, stance);
+  const storyline = buildStoryline(woDiff, woDiffChange, nc, comm, stance);
   const zone = buildZoneRead(def.pair, woDiff);
   const trendline = buildTrendlineRead();
   const sherlock = buildSherlockSteps(def.pair, woDiff, stance);

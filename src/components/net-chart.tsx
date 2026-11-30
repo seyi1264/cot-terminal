@@ -59,7 +59,7 @@ export function NetChart({ series }: { series: SeriesPoint[] }) {
           <Line
             type="monotone"
             dataKey="n"
-            name="Non-commercial (banks, hedge funds, institutions) net"
+            name="Institutions (non-commercial) net"
             stroke="var(--color-fg)"
             strokeWidth={1.8}
             dot={false}
@@ -67,7 +67,7 @@ export function NetChart({ series }: { series: SeriesPoint[] }) {
           <Line
             type="monotone"
             dataKey="c"
-            name="Commercial (corporate hedgers) net"
+            name="Hedgers (commercial) net"
             stroke="var(--color-bid)"
             strokeWidth={1.8}
             dot={false}

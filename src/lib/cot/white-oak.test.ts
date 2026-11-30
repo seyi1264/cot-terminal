@@ -245,6 +245,6 @@ test("stretched long positioning flags the institutional profit-taking handoff t
     "COT-only analysis must not claim chart or macro factors were observed",
   );
   assert.equal(report!.positioningWarning.level, "warning");
-  assert.match(report!.positioningWarning.title, /long positioning is stretched/i);
-  assert.match(report!.positioningWarning.summary, /supply zone.*before acting/i);
+  assert.match(report!.positioningWarning.title, /institutional longs are stretched/i);
+  assert.match(report!.positioningWarning.summary, /supply zone/i);
 });

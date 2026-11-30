@@ -61,10 +61,10 @@ export function HowToRead({
             <p>
               <strong className="font-medium text-fg">The White Oak difference is this app&apos;s own
               measure.</strong>{" "}
-              Difference = institutional net − commercial net, with an all-history 0&ndash;100 index and a
-              13-week average to damp noise. It is a convenient summary of &ldquo;institutions long while
-              hedgers are short&rdquo;, not a published White Oak number; the sources for everything here are
-              one tap away under Sources.
+              Difference = institutional net − commercial net, with a 0&ndash;100 percentile of its own
+              history and a 13-week average to damp noise. It is a convenient summary of &ldquo;institutions
+              long while hedgers are short&rdquo;, not a published White Oak number; the sources for
+              everything here are one tap away under Sources.
             </p>
             <p>
               <strong className="font-medium text-fg">Price still has to confirm.</strong>{" "}

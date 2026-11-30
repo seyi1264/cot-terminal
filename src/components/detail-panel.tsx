@@ -5,7 +5,7 @@ import { formatContracts, formatDate, formatSigned } from "@/lib/cot/format";
 import { getMarketHistory, getMarketPrice, getMarketTimeframes, MARKET_PRICE_REFRESH_MS, type MarketCandle } from "@/lib/cot/price.functions";
 import { analyzePositioningPriceAnalogs, type PositioningPriceAnalogRead } from "@/lib/cot/positioning-price-analogs";
 import { doesStanceSupportZone, PRICE_SYMBOLS, stanceInPairQuote } from "@/lib/cot/instruments";
-import { chooseActiveZone } from "@/lib/cot/zone-selection";
+import { chooseActiveZone, instrumentZoneSummary } from "@/lib/cot/zone-selection";
 import { analyzeMultiTimeframe, type MultiTimeframeRead } from "@/lib/cot/price-action";
 import {
   describePriceConfirmation,
@@ -91,6 +91,10 @@ function DetailBody({
   );
   const sequence = forceRead.sequence;
   const zonesRef = useRef<ThesisZone[]>([]);
+  const priceRef = useRef<number | null>(null);
+  /** Re-read the saved zones after the editor writes one. */
+  const [zoneRevision, setZoneRevision] = useState(0);
+  const [zoneSummary, setZoneSummary] = useState({ total: 0, usable: 0, breached: 0 });
   const recent = useMemo(() => [...report.series].slice(-13).reverse(), [report.series]);
   const signalChecklist = useMemo(() => {
     const distributionSetup = isDistributionSetup(report.woDiff, report.noncomm, report.comm);
@@ -174,6 +178,8 @@ function DetailBody({
     ]).then(([price, timeframes, priceHistory, zones]) => {
       if (!active) return;
       zonesRef.current = zones;
+      priceRef.current = price.close;
+      setZoneSummary(instrumentZoneSummary(zones, report.code, price.close));
       setWeeklyCandles(timeframes.weekly);
       const currentZone = chooseActiveZone(
         zones,
@@ -223,6 +229,8 @@ function DetailBody({
     const interval = window.setInterval(() => {
       void getMarketPrice({ data: { symbol } }).then(({ close }) => {
         if (!active) return;
+        priceRef.current = close;
+        setZoneSummary(instrumentZoneSummary(zonesRef.current, report.code, close));
         setMarketConfirmation((current) => ({
           ...current,
           status: current.status === "unavailable" ? "ready" : current.status,
@@ -241,6 +249,29 @@ function DetailBody({
       window.clearInterval(interval);
     };
   }, [report.code, report.pair, report.stance]);
+
+  // Saving, editing or removing a zone in the editor has to reach the trade gate
+  // immediately; without this the panel kept the zones it read when it opened.
+  useEffect(() => {
+    if (zoneRevision === 0) return;
+    let active = true;
+    void listThesisZones().catch(() => [] as ThesisZone[]).then((zones) => {
+      if (!active) return;
+      zonesRef.current = zones;
+      const price = priceRef.current;
+      setZoneSummary(instrumentZoneSummary(zones, report.code, price));
+      setMarketConfirmation((current) => ({
+        ...current,
+        zone: chooseActiveZone(
+          zones,
+          report.code,
+          price,
+          (direction) => doesStanceSupportZone(report.pair, report.stance, direction),
+        ),
+      }));
+    });
+    return () => { active = false; };
+  }, [zoneRevision, report.code, report.pair, report.stance]);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -285,6 +316,7 @@ function DetailBody({
           signal={report.tradingSignal}
           positioningWarning={report.positioningWarning}
           market={marketConfirmation}
+          zoneSummary={zoneSummary}
           pair={report.pair}
           stance={report.stance}
           positioning={{ net: report.noncomm.net, index: report.noncomm.index, dShort: report.noncomm.dShort, dNet: report.noncomm.dNet }}
@@ -451,7 +483,7 @@ function DetailBody({
             </span>
           </summary>
           <div className="mt-4">
-            <ZoneEditor report={report} />
+            <ZoneEditor report={report} onZonesChanged={() => setZoneRevision((revision) => revision + 1)} />
           </div>
         </details>
 
@@ -632,6 +664,7 @@ function TradingSignalPanel({
   signal,
   positioningWarning,
   market,
+  zoneSummary,
   pair,
   stance,
   positioning,
@@ -641,6 +674,8 @@ function TradingSignalPanel({
   signal: InstrumentReport["tradingSignal"];
   positioningWarning: InstrumentReport["positioningWarning"];
   market: MarketConfirmation;
+  /** Active zones saved for this instrument, and how many price has invalidated. */
+  zoneSummary: { total: number; usable: number; breached: number };
   pair: string;
   stance: InstrumentReport["stance"];
   positioning: { net: number; index: number; dShort: number; dNet: number };
@@ -686,7 +721,9 @@ function TradingSignalPanel({
     : market.status === "unavailable"
       ? "Live price is unavailable, so none of his confirmation steps can be checked. COT data is context only; no label is issued."
       : !market.zone
-        ? "No saved supply or demand zone exists for this instrument. His read needs a mapped zone first."
+        ? zoneSummary.total === 0
+          ? "No saved supply or demand zone exists for this instrument. His read needs a mapped zone first."
+          : `All ${zoneSummary.total} saved ${zoneSummary.total === 1 ? "zone is" : "zones are"} invalidated by price, so none is usable. Map a fresh zone or move the invalidation.`
         : !cotSupportsZone
           ? `The saved ${market.zone.direction} zone conflicts with the COT bias for ${pair}. His answer is to wait for the two to agree.`
         : !insideZone
@@ -723,7 +760,11 @@ function TradingSignalPanel({
       </div>
       <p className="mt-3 text-xs text-muted">
         {market.currentPrice !== null ? `Live price: ${market.currentPrice} · refreshes every minute` : "Live price: unavailable"}
-        {market.zone ? ` · Saved zone: ${market.zone.lowerPrice}–${market.zone.upperPrice} ${market.zone.direction}` : " · Saved zone: none"}
+        {market.zone
+          ? ` · Using the ${market.zone.timeframe} ${market.zone.direction} zone ${market.zone.lowerPrice}–${market.zone.upperPrice}`
+          : " · Using: no usable zone"}
+        {zoneSummary.total > 1 ? ` · ${zoneSummary.total} saved for this market` : ""}
+        {zoneSummary.breached > 0 ? ` · ${zoneSummary.breached} invalidated` : ""}
       </p>
       <details className="mt-3 border-t border-border/70 pt-3">
         <summary className="cursor-pointer list-none text-xs font-medium text-muted [&::-webkit-details-marker]:hidden">Execution timeframes and historical detail</summary>

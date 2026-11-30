@@ -29,7 +29,14 @@ const EMPTY_FORM: FormState = {
   quality: "fresh",
 };
 
-export function ZoneEditor({ report }: { report: InstrumentReport }) {
+export function ZoneEditor({
+  report,
+  onZonesChanged,
+}: {
+  report: InstrumentReport;
+  /** Told after a save or a removal, so the signal panel re-reads its zones. */
+  onZonesChanged?: () => void;
+}) {
   const [zones, setZones] = useState<ThesisZone[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -98,6 +105,7 @@ export function ZoneEditor({ report }: { report: InstrumentReport }) {
       setZones((current) => editingId ? current.map((zone) => zone.id === saved.id ? saved : zone) : [saved, ...current]);
       reset();
       setMessage("Zone saved. Thursday alerts are armed.");
+      onZonesChanged?.();
     } catch (error) {
       setMessage(zoneErrorMessage(error, "save"));
     } finally {
@@ -110,6 +118,7 @@ export function ZoneEditor({ report }: { report: InstrumentReport }) {
       await removeThesisZone({ data: { id: zone.id } });
       setZones((current) => current.filter((item) => item.id !== zone.id));
       if (editingId === zone.id) reset();
+      onZonesChanged?.();
     } catch {
       setMessage("The zone could not be removed.");
     }

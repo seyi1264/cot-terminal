@@ -41,7 +41,6 @@ type MarketConfirmation = {
   zone: ThesisZone | null;
   priceAction: MultiTimeframeRead | null;
   positioningAnalogs: PositioningPriceAnalogRead | null;
-  force: ForceOfPriceRead | null;
 };
 
 export function DetailPanel({
@@ -83,7 +82,6 @@ function DetailBody({
     zone: null,
     priceAction: null,
     positioningAnalogs: null,
-    force: null,
   });
   const [materialsOpen, setMaterialsOpen] = useState(false);
   const [weeklyCandles, setWeeklyCandles] = useState<MarketCandle[]>([]);
@@ -140,7 +138,7 @@ function DetailBody({
   useEffect(() => {
     let active = true;
     const symbol = PRICE_SYMBOLS[report.pair];
-    setMarketConfirmation({ status: "loading", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null, force: null });
+    setMarketConfirmation({ status: "loading", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null });
     if (!symbol) {
       setMarketConfirmation((current) => ({ ...current, status: "unavailable" }));
       return () => { active = false; };
@@ -181,7 +179,7 @@ function DetailBody({
         ),
       });
     }).catch(() => {
-      if (active) setMarketConfirmation({ status: "unavailable", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null, force: null });
+      if (active) setMarketConfirmation({ status: "unavailable", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null });
     });
     return () => { active = false; };
   }, [
@@ -551,6 +549,8 @@ function DetailBody({
             <NewsFeed symbol={report.pair} stance={report.stance} />
           </div>
         </details>
+
+        <WhiteOakSources open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
       </div>
     </div>
   );
@@ -620,6 +620,8 @@ function TradingSignalPanel({
   pair,
   stance,
   positioning,
+  weeklyTrend,
+  confirmation,
 }: {
   signal: InstrumentReport["tradingSignal"];
   positioningWarning: InstrumentReport["positioningWarning"];
@@ -764,7 +766,6 @@ function TradingSignalPanel({
       </div>
         </div>
       </details>
-      <WhiteOakSources open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
     </section>
   );
 }

@@ -888,10 +888,8 @@ export function analyzeInstrument(
     woIndex,
     noncomm: nc,
     comm,
-    retail,
     bookSize: nc.long + nc.short,
     averageBookSize,
-    oiChange: latest.oiChange,
   });
   const historical = buildHistoricalSetup(woIndex);
   const triggerLogic = buildTriggerLogic(woIndex, comm, nc, stance);

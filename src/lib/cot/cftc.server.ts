@@ -1,9 +1,11 @@
 import { INSTRUMENTS } from "./instruments";
 import { analyzeBoard, lagNote } from "./white-oak";
 import type { CotBoard, CotRawRow } from "./types";
-// The packed snapshot is a multi-megabyte asset: take its URL instead of its
-// contents so neither the type-checker nor the client bundle has to carry it.
-import bundledSnapshotUrl from "../../data/cot-fallback.json?url";
+// The packed snapshot is a multi-megabyte asset. It is imported as data, not as
+// a URL: a `?url` import is a path relative to the deployment root, and a
+// server-side `fetch` of a relative path throws, which silently turned the only
+// fallback source into an empty board.
+import bundledSnapshot from "../../data/cot-fallback.json";
 
 const LEGACY_CFTC_URL = "https://publicreporting.cftc.gov/resource/6dca-aqww.json";
 const SELECT = [
@@ -93,15 +95,10 @@ let bundledCache: CotBoard | null | undefined;
 async function bundledBoard(): Promise<CotBoard | null> {
   if (bundledCache !== undefined) return bundledCache;
   try {
-    const response = await fetch(bundledSnapshotUrl);
-    if (!response.ok) throw new Error(`snapshot ${response.status}`);
-    const snapshot = (await response.json()) as { keys?: unknown; rows?: unknown };
-    if (!Array.isArray(snapshot.keys) || !Array.isArray(snapshot.rows)) throw new Error("snapshot shape");
-    const keys = snapshot.keys.map(String);
+    const keys = bundledSnapshot.keys.map(String);
     const rows = coerceRows(
-      snapshot.rows.map((values) => {
+      bundledSnapshot.rows.map((values) => {
         const record: Record<string, unknown> = {};
-        if (!Array.isArray(values)) return record;
         keys.forEach((key, index) => {
           record[key] = values[index];
         });

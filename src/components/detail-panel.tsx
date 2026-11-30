@@ -98,10 +98,32 @@ function DetailBody({
     // His accumulation read is the institutional book growing. Exchange open
     // interest is context in his material, so it is not required here.
     const freshAccumulation = report.noncomm.net > 0 && report.noncomm.flow.kind === "accum-long";
+    // A row that is not met describes the test and this week's reading; it must
+    // never read as if the pattern were there.
+    const hedgePercentile = report.comm.index.toFixed(0);
+    const institutionalPercentile = report.noncomm.index.toFixed(0);
     return [
-      { label: "Distribution / top-risk context", active: distributionSetup, detail: "Commercial hedgers are short at a historical extreme while the institutions are long at one. His read is profit-taking fuel, not a reversal call, and it is context rather than a scored factor." },
-      { label: "Commercial unwind context", active: commercialExit, detail: "Commercial net shorts are shrinking while the positioning line rolls off a recent peak with contracting open interest. Context only: open interest is not scored and price is not read here." },
-      { label: "Fresh institutional accumulation", active: freshAccumulation, detail: "The institutions are adding longs. A COT accumulation pattern, not price confirmation." },
+      {
+        label: "Distribution / top-risk",
+        active: distributionSetup,
+        detail: distributionSetup
+          ? `hedgers are net short at the ${hedgePercentile}th percentile of their own history while the institutions are net long at the ${institutionalPercentile}th — his profit-taking context, not a reversal call, and not a scored factor.`
+          : `not present: hedgers sit at the ${hedgePercentile}th percentile and the institutions at the ${institutionalPercentile}th. His distribution read needs hedgers net short below the 35th percentile while the institutions are net long above the 65th.`,
+      },
+      {
+        label: "Commercial unwind",
+        active: commercialExit,
+        detail: commercialExit
+          ? "hedge shorts are shrinking while the WO difference rolls off a recent peak with open interest contracting. Context only — open interest is not scored and price is not read here."
+          : "not present this week: it needs hedge shorts shrinking while the WO difference rolls off a recent peak with open interest contracting. Context only.",
+      },
+      {
+        label: "Fresh institutional accumulation",
+        active: freshAccumulation,
+        detail: freshAccumulation
+          ? `the institutions are adding longs (${report.noncomm.flow.label.toLowerCase()}) on a net position of ${formatSigned(report.noncomm.net)}. A COT accumulation pattern, not price confirmation.`
+          : `the institutions are not adding longs: ${report.noncomm.flow.label.toLowerCase()} on a net position of ${formatSigned(report.noncomm.net)}.`,
+      },
     ];
   }, [report]);
 
@@ -289,26 +311,20 @@ function DetailBody({
           <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">{report.body}</p>
 
           <div className="mt-4 rounded-lg border border-border bg-bg p-3">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">Institutional book and commercial context checklist</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">What the two books are doing (context, not score)</p>
             <ul className="mt-3 space-y-2">
               {signalChecklist.map((item) => (
-                <li key={item.label} className="flex items-start gap-2 text-sm text-fg">
-                  <span className={item.active ? "mt-0.5 inline-flex size-2.5 rounded-full bg-accent" : "mt-0.5 inline-flex size-2.5 rounded-full bg-border"} aria-hidden="true" />
-                  <span>
-                    <span className="font-medium text-fg">{item.label}:</span> {item.detail}
+                <li key={item.label} className="flex items-start gap-2 text-sm">
+                  <span className={item.active ? "mt-0.5 inline-flex size-2.5 shrink-0 rounded-full bg-accent" : "mt-0.5 inline-flex size-2.5 shrink-0 rounded-full bg-border"} aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="font-medium text-fg">{item.label}:</span>{" "}
+                    <span className={item.active ? "text-fg" : "text-muted"}>{item.detail}</span>
                   </span>
                 </li>
               ))}
             </ul>
           </div>
 
-          {isDistributionSetup(report.woDiff, report.noncomm, report.comm) ? (
-            <div className="mt-4 rounded-lg border border-accent/55 bg-[#272118] p-4 text-sm leading-relaxed text-fg shadow-[0_0_0_1px_rgb(200_192_176_/_0.08)]">
-              <span className="font-medium text-accent">Framework context:</span> this historically stretched pattern can read as a
-              distribution / top-risk setup when commercial hedgers are short at an extreme while the institutions are long at one.
-              It is his profit-taking context, not a certainty trigger by itself.
-            </div>
-          ) : null}
           {report.symbol === "DXY" && report.comm.net < 0 && report.noncomm.net > 0 ? (
             <div className="mt-3 rounded-lg border border-border bg-bg p-3 text-sm leading-relaxed text-muted">
               <span className="font-medium text-fg">Cross-market framework:</span> DXY weakness can often

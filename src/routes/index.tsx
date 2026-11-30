@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { RefreshCw, Star } from "lucide-react";
+import { BookOpen, RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { DetailPanel } from "@/components/detail-panel";
@@ -9,6 +9,7 @@ import { PressureStrip } from "@/components/pressure-strip";
 import { ResearchDesk } from "@/components/research-desk";
 import { SignalTicker } from "@/components/signal-ticker";
 import { WeeklyBriefing } from "@/components/weekly-briefing";
+import { WhiteOakSources } from "@/components/white-oak-sources";
 import { AnalysisLab } from "@/components/analysis-lab";
 import { WatchlistPanel } from "@/components/watchlist-panel";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import {
 import { CATEGORY_LABEL } from "@/lib/cot/instruments";
 import { stanceInPairQuote } from "@/lib/cot/instruments";
 import { formatDate } from "@/lib/cot/format";
-import type { CotCategory, InstrumentReport } from "@/lib/cot/types";
+import type { CotBoard, CotCategory, InstrumentReport } from "@/lib/cot/types";
 import { cn } from "@/lib/utils";
 
 type CatFilter = CotCategory | "all";
@@ -48,6 +49,7 @@ function Home() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [guideOpen, setGuideOpen] = useState(false);
+  const [materialsOpen, setMaterialsOpen] = useState(false);
   const [watchlistOpen, setWatchlistOpen] = useState(false);
   const initialSession = useMemo(() => readWatchlistSession(), []);
   const [watchlistCodes, setWatchlistCodes] = useState<string[]>(initialSession.codes);
@@ -66,6 +68,7 @@ function Home() {
   const active = board.instruments.find((row) => row.code === search.code) ?? null;
   const watchedReports = board.instruments.filter((row) => watchlistCodes.includes(row.code));
   const balancedCount = board.instruments.filter((row) => row.stance === "balanced").length;
+  const status = describeBoardSource(board);
 
   useEffect(() => {
     writeWatchlistSession(watchlistCodes, watchlistSettings);
@@ -95,32 +98,43 @@ function Home() {
   return (
     <div className="min-h-dvh pb-16">
       <header className="sticky top-0 z-20 border-b border-border bg-bg/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <BrandMark className="size-7 text-accent" />
-            <div>
-              <p className="font-display text-lg font-medium leading-none tracking-tight text-fg">
-                Oak & Ledger
-              </p>
-              <p className="mt-1 text-[11px] uppercase tracking-wide text-subtle">
-                Institutional positioning
-              </p>
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <BrandMark className="size-7 shrink-0 text-accent" />
+              <div className="min-w-0">
+                <p className="font-display text-lg font-medium leading-none tracking-tight text-fg">
+                  Oak &amp; Ledger
+                </p>
+                <p className="mt-1 text-[11px] uppercase tracking-wide text-subtle">
+                  Institutional positioning
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <p className={cn("hidden rounded-full border px-3 py-1 font-mono text-[11px] sm:block", board.source === "legacy" ? "border-accent/35 bg-accent/10 text-accent" : "border-offer/40 bg-offer/10 text-offer")}>
-              Data as of {board.asOf ? formatDate(board.asOf) : "—"} · {board.source === "legacy" ? "legacy report, published Friday" : "legacy feed unavailable · no cached data"}
+            <p className={cn("shrink-0 rounded-full border px-2.5 py-1 font-mono text-[11px] sm:hidden", status.tone === "live" ? "border-accent/35 bg-accent/10 text-accent" : status.tone === "stale" ? "border-offer/40 bg-offer/10 text-offer" : "border-border text-muted")}>
+              {board.asOf ? formatDate(board.asOf) : "No data"}
             </p>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:justify-end sm:gap-2">
+            <p className={cn("hidden rounded-full border px-3 py-1 font-mono text-[11px] xl:block", status.tone === "live" ? "border-accent/35 bg-accent/10 text-accent" : status.tone === "stale" ? "border-offer/40 bg-offer/10 text-offer" : "border-border text-muted")}>
+              {status.label}
+            </p>
+            <Button variant="quiet" size="md" onClick={() => setMaterialsOpen(true)}>
+              <BookOpen className="size-3.5" />
+              Sources
+            </Button>
             <Button variant="quiet" size="md" onClick={() => setGuideOpen(true)}>
-              How to read
+              <span className="hidden md:inline">How to read</span>
+              <span className="md:hidden">Guide</span>
             </Button>
             <Button variant="quiet" size="md" onClick={() => setWatchlistOpen(true)}>
               <Star className="size-3.5" />
-              Watchlist{watchlistCodes.length ? ` · ${watchlistCodes.length}` : ""}
+              <span className="hidden xs:inline">Watchlist</span>
+              {watchlistCodes.length ? ` · ${watchlistCodes.length}` : ""}
             </Button>
             <Button variant="ghost" size="md" onClick={refresh} disabled={pending}>
               <RefreshCw className={cn("size-3.5", pending && "animate-spin")} />
-              Refresh
+              <span className="hidden sm:inline">Refresh</span>
             </Button>
             <SignInGate fallback={<Link to="/login" className="rounded-md border border-border px-3 py-2 text-xs font-medium text-fg hover:border-accent hover:text-accent">Sign in</Link>}>
               <UserButton />
@@ -148,8 +162,8 @@ function Home() {
               <p className="mt-2 text-xs text-muted">{balancedCount} tracked {balancedCount === 1 ? "instrument is" : "instruments are"} currently neutral. Sometimes the smartest move is to wait.</p>
             ) : null}
           </div>
-          <p className="mt-2 inline-flex rounded-full border border-accent/35 bg-accent/10 px-3 py-1 font-mono text-[11px] text-accent sm:hidden">
-            Data as of {board.asOf ? formatDate(board.asOf) : "—"} · {board.source === "legacy" ? "legacy report, published Friday" : "legacy feed unavailable · no cached data"}
+          <p className={cn("mt-2 inline-flex rounded-full border px-3 py-1 font-mono text-[11px] sm:hidden", status.tone === "live" ? "border-accent/35 bg-accent/10 text-accent" : status.tone === "stale" ? "border-offer/40 bg-offer/10 text-offer" : "border-border text-muted")}>
+            {status.label}
           </p>
           <div className="mt-8">
             <PressureStrip instruments={board.instruments} onSelect={setCode} />
@@ -201,7 +215,7 @@ function Home() {
                 type="button"
                 onClick={() => setCat(item)}
                 className={cn(
-                  "h-9 rounded-full px-3 text-sm transition-colors duration-(--motion-quick)",
+                  "h-9 max-w-full truncate rounded-full px-2.5 text-xs transition-colors duration-(--motion-quick) sm:px-3 sm:text-sm",
                   cat === item
                     ? "bg-accent text-accent-fg"
                     : "text-muted hover:bg-bg-subtle hover:text-fg",
@@ -211,12 +225,12 @@ function Home() {
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-2 text-sm text-muted">
+          <label className="flex shrink-0 items-center gap-2 text-sm text-muted">
             Sort
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as SortKey)}
-              className="h-9 rounded-md bg-bg-elevated px-2 text-fg shadow-[var(--shadow-border)]"
+              className="h-9 max-w-[11rem] rounded-md bg-bg-elevated px-2 text-fg shadow-[var(--shadow-border)]"
             >
               <option value="stance">Stance</option>
               <option value="extreme">Most extreme</option>
@@ -251,6 +265,7 @@ function Home() {
 
       <DetailPanel report={active} open={Boolean(active)} onClose={() => setCode(undefined)} />
       <HowToRead open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <WhiteOakSources open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
       <WatchlistPanel
         reports={board.instruments}
         open={watchlistOpen}
@@ -265,6 +280,7 @@ function Home() {
 }
 
 function sortReports(sort: SortKey) {
+  // Rank in display order: strongest bid first, strongest offer last.
   const rank: Record<InstrumentReport["stance"], number> = {
     "strong-bid": 0,
     bid: 1,
@@ -284,6 +300,14 @@ function sortReports(sort: SortKey) {
     if (rs !== 0) return rs;
     return Math.abs(b.score) - Math.abs(a.score);
   };
+}
+
+function describeBoardSource(board: CotBoard): { label: string; tone: "live" | "stale" | "empty" } {
+  const asOf = board.asOf ? formatDate(board.asOf) : "—";
+  if (board.source === "live") return { label: `Data as of ${asOf} · live report, published Friday`, tone: "live" };
+  if (board.source === "cache") return { label: `Data as of ${asOf} · last good fetch`, tone: "stale" };
+  if (board.source === "bundled") return { label: `Data as of ${asOf} · bundled snapshot`, tone: "stale" };
+  return { label: "Data unavailable · check the deployment", tone: "empty" };
 }
 
 function BoardSkeleton() {

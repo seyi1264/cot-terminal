@@ -48,6 +48,37 @@ export const CATEGORY_LABEL: Record<CotCategory | "all", string> = {
 /** Yen, franc, loonie, peso futures are quoted as the foreign currency. USDXXX pairs invert the bid language. */
 export const USD_BASE_PAIRS = new Set(["USDJPY", "USDCAD", "USDCHF", "USDMXN"]);
 
+/**
+ * Yahoo Finance symbol for each instrument's price series. Inverted quotes use
+ * the pair as quoted (JPY=X is USD/JPY), which is what the app displays; the
+ * score itself stays on the futures book.
+ */
+export const PRICE_SYMBOLS: Record<string, string> = {
+  EURUSD: "EURUSD=X",
+  GBPUSD: "GBPUSD=X",
+  USDJPY: "JPY=X",
+  AUDUSD: "AUDUSD=X",
+  USDCAD: "CAD=X",
+  USDCHF: "CHF=X",
+  NZDUSD: "NZDUSD=X",
+  USDMXN: "MXN=X",
+  DXY: "DX-Y.NYB",
+  XAUUSD: "GC=F",
+  XAGUSD: "SI=F",
+  HG: "HG=F",
+  CL: "CL=F",
+  NG: "NG=F",
+  ES: "ES=F",
+  NQ: "NQ=F",
+  ZN: "ZN=F",
+  ZB: "ZB=F",
+  BTC: "BTC-USD",
+};
+
+export function priceSymbolFor(pair: string): string | undefined {
+  return PRICE_SYMBOLS[pair];
+}
+
 export function stanceInPairQuote(pair: string, stance: Stance): Stance {
   if (!USD_BASE_PAIRS.has(pair)) return stance;
   const inverse: Record<Stance, Stance> = {

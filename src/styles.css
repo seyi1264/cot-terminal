@@ -41,6 +41,8 @@
     color: var(--color-fg);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
@@ -50,6 +52,17 @@
       radial-gradient(1200px 600px at 10% -10%, rgb(61 52 40 / 0.35), transparent 55%),
       var(--color-bg);
     color: var(--color-fg);
+  }
+
+  /*
+   * Anything that has to break a long word (contract numbers, URLs inside the
+   * sources drawer) can now do it instead of pushing the page wider.
+   */
+  *,
+  *::before,
+  *::after {
+    overflow-wrap: break-word;
+    min-width: 0;
   }
 
   button:not(:disabled),
@@ -71,6 +84,42 @@
   ::selection {
     background: color-mix(in oklab, var(--color-accent) 40%, transparent);
     color: var(--color-fg);
+  }
+
+  /*
+   * Fit every screen. Nothing in the app is meant to be wider than the
+   * viewport; the few places that scroll (tabs, tables, the ticker) do it
+   * inside their own `overflow-x-auto` box. `clip` stops one wide child from
+   * widening the whole page on phones, which is what forced the user to zoom out.
+   */
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  img,
+  svg,
+  video,
+  canvas,
+  table,
+  pre {
+    max-width: 100%;
+  }
+
+  /*
+   * iOS Safari zooms the page when a form control is focused under 16px and
+   * does not zoom back out, which reads as content suddenly overlapping.
+   * 16px on small screens is the fix; the layout keeps its own scale.
+   */
+  @media (max-width: 640px) {
+    input,
+    select,
+    textarea,
+    button {
+      font-size: 16px;
+      line-height: 1.35;
+    }
   }
 }
 

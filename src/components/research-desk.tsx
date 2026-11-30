@@ -1,41 +1,24 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Download, Gauge, GitCompare, History, NotebookPen, TrendingUp, X } from "lucide-react";
+import { Download, Gauge, GitCompare, History, LineChart, NotebookPen, TrendingUp, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { getMarketPrice, MARKET_PRICE_REFRESH_MS } from "@/lib/cot/price.functions";
 import { getMacroCalendar, type MacroEvent } from "@/lib/cot/macro.functions";
 import { formatSigned } from "@/lib/cot/format";
-import { stanceInPairQuote } from "@/lib/cot/instruments";
-import { summarizeExtremeReversion } from "@/lib/cot/positioning-history";
+import { stanceInPairQuote, PRICE_SYMBOLS } from "@/lib/cot/instruments";
+import { currentPointInTimePercentile, summarizeBoardReversion } from "@/lib/cot/positioning-history";
 import { countDirectionalReadings, DOLLAR_COMPLEX_CODES, dollarBiasFromCot } from "@/lib/cot/intermarket";
 import type { InstrumentReport } from "@/lib/cot/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { clampReplayRange, resolveReplayRange } from "@/lib/cot/replay-window";
 import { WhiteOakMethodReplay } from "@/components/white-oak-method-replay";
+import {
+  WHITEOAK_READING_ORDER,
+  WHITEOAK_RULES,
+  WHITEOAK_SOURCES,
+} from "@/lib/cot/white-oak-materials";
 
-type DeskTab = "confluence" | "comparison" | "replay" | "notes" | "calendar";
-
-const PRICE_SYMBOLS: Record<string, string> = {
-  EURUSD: "EURUSD=X",
-  GBPUSD: "GBPUSD=X",
-  USDJPY: "JPY=X",
-  AUDUSD: "AUDUSD=X",
-  USDCAD: "CAD=X",
-  USDCHF: "CHF=X",
-  NZDUSD: "NZDUSD=X",
-  USDMXN: "MXN=X",
-  DXY: "DX-Y.NYB",
-  XAUUSD: "GC=F",
-  XAGUSD: "SI=F",
-  HG: "HG=F",
-  CL: "CL=F",
-  NG: "NG=F",
-  ES: "ES=F",
-  NQ: "NQ=F",
-  ZN: "ZN=F",
-  ZB: "ZB=F",
-  BTC: "BTC-USD",
-};
+type DeskTab = "confluence" | "comparison" | "replay" | "notes" | "calendar" | "prices";
 
 export function ResearchDesk({
   reports,
@@ -97,6 +80,7 @@ export function ResearchDesk({
           ["replay", "Replay", History],
           ["notes", "Thesis notes", NotebookPen],
           ["calendar", "Macro calendar", TrendingUp],
+          ["prices", "Force of price", LineChart],
         ] as const).map(([value, label, Icon]) => (
           <button key={value} type="button" onClick={() => setTab(value)} className={cn("flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm", tab === value ? "bg-bg-subtle text-fg" : "text-muted hover:text-fg")}>
             <Icon className="size-3.5" /> {label}
@@ -113,6 +97,7 @@ export function ResearchDesk({
         <Notes reports={reports} report={noteReport} value={notes[noteCode] ?? ""} onCodeChange={setNoteCode} onChange={saveNote} />
       ) : null}
       {tab === "calendar" ? <MacroCalendar /> : null}
+      {tab === "prices" ? <ForceOfPrice /> : null}
     </section>
   );
 }
@@ -123,7 +108,8 @@ function Confluence({ reports, onSelect }: { reports: InstrumentReport[]; onSele
     { title: "Growth and rates", codes: ["13874A", "209742", "043602", "020601"] },
     { title: "Commodity cycle", codes: ["088691", "084691", "085692", "067651", "023651"] },
   ];
-  const positioning = summarizeExtremeReversion(reports);
+  const positioning = summarizeBoardReversion(reports, 90, [1, 4, 13]);
+  const reading = (report: InstrumentReport) => currentPointInTimePercentile(report) ?? report.woIndex;
   return (
     <div className="mt-5 space-y-3">
       <div className="grid gap-3 lg:grid-cols-3">
@@ -142,9 +128,24 @@ function Confluence({ reports, onSelect }: { reports: InstrumentReport[]; onSele
       })}
       </div>
       <div className="rounded-lg bg-bg-elevated p-4 shadow-[var(--shadow-border)]">
-        <div className="flex items-end justify-between gap-3"><div><p className="text-[11px] uppercase tracking-wide text-accent">Historical COT observations</p><h3 className="mt-1 font-display text-lg text-fg">Did extremes retrace?</h3></div><span className="font-mono text-xs text-muted">{positioning.samples} samples</span></div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-3"><Metric label="4-week reversion" value={positioning.samples ? `${positioning.reversionRate}%` : "—"} /><Metric label="Reverted extremes" value={`${positioning.reversions}`} /><Metric label="Measured input" value="WO difference" /></div>
-        <p className="mt-3 text-xs text-subtle">COT positioning only; this is not a market-price backtest.</p>
+        <div className="flex items-end justify-between gap-3"><div><p className="text-[11px] uppercase tracking-wide text-accent">Historical COT observations</p><h3 className="mt-1 font-display text-lg text-fg">Did extremes retrace?</h3></div><span className="font-mono text-xs text-muted">{positioning.samples.toLocaleString()} samples</span></div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-4">
+          <Metric label="1-week reversion" value={positioning.samples ? `${positioning.reversionRates[1]}%` : "—"} />
+          <Metric label="4-week reversion" value={positioning.samples ? `${positioning.reversionRates[4]}%` : "—"} />
+          <Metric label="13-week reversion" value={positioning.samples ? `${positioning.reversionRates[13]}%` : "—"} />
+          <Metric label="Reverted extremes" value={`${(positioning.reversions[4] ?? 0).toLocaleString()}`} />
+        </div>
+        <p className="mt-3 text-xs text-subtle">Each sample is judged with the percentile that was visible at that report, so no later print leaks in. This counts COT positioning retracement only; it is not a market-price backtest.</p>
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="text-[10px] uppercase tracking-wide text-subtle">Latest readings, as of their own report</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {reports.map((report) => {
+              const percentile = reading(report);
+              const extreme = percentile >= 90 || percentile <= 10;
+              return <span key={report.code} className={cn("rounded-full bg-bg px-2 py-1 font-mono text-[11px]", extreme ? "text-accent" : "text-muted")}>{report.symbol} {percentile.toFixed(0)}</span>;
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -369,7 +370,7 @@ function Replay({ report, reports, index, onCodeChange, onIndexChange, onSelect 
             {activePoint ? (() => {
               const min = Math.min(...replaySeries.map((item) => item.w));
               const max = Math.max(...replaySeries.map((item) => item.w));
-              const x = replaySeries.length === 1 ? 260 : chartX((Math.max(0, Math.min(visibleSeries.length - 1, visibleSeries.length - 1)) / Math.max(1, replaySeries.length - 1)) * 100);
+              const x = replaySeries.length === 1 ? 260 : chartX((Math.max(0, Math.min(index, range.end) - range.start) / Math.max(1, range.end - range.start)) * 100);
               const y = max === min ? 30 : 52 - ((activePoint.w - min) / (max - min || 1)) * 42;
               return <circle cx={x} cy={y} r="3" fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth="0.7" />;
             })() : null}
@@ -415,6 +416,63 @@ function sampleIndexed<T>(items: T[], maxPoints: number): Array<{ value: T; inde
     previousIndex = index;
   }
   return sampled;
+}
+
+/**
+ * The reading protocol he teaches, and the sources it comes from. The live
+ * per-market force read sits in each instrument's detail panel; this tab is the
+ * method itself plus every public source.
+ */
+function ForceOfPrice() {
+  return (
+    <div className="mt-5 space-y-4">
+      <div className="rounded-lg bg-bg-elevated p-4 shadow-[var(--shadow-border)]">
+        <p className="text-[11px] uppercase tracking-wide text-accent">The force of price</p>
+        <h3 className="mt-1 font-display text-lg text-fg">Read the sequence, then let price confirm</h3>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Each market gets a monthly and a weekly line of trend, temporary force and momentum, read from the
+          last confirmed swing high and low. When the two timeframes disagree the answer is to wait. The
+          institutional book then says where in the sequence price is: accumulation, expansion, profit taking,
+          distribution, re-accumulation. Both live in the instrument&apos;s detail panel.
+        </p>
+        <ol className="mt-4 grid gap-2 lg:grid-cols-3">
+          {WHITEOAK_READING_ORDER.map((item, index) => (
+            <li key={item.step} className="min-w-0 rounded-md bg-bg p-3 shadow-[var(--shadow-border)]">
+              <p className="font-mono text-[11px] text-accent">{String(index + 1).padStart(2, "0")}</p>
+              <p className="mt-1 text-sm font-medium text-fg">{item.step}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">{item.detail}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="rounded-lg bg-bg-elevated p-4 shadow-[var(--shadow-border)]">
+        <p className="text-[11px] uppercase tracking-wide text-accent">Rules this app implements</p>
+        <ul className="mt-2 space-y-1.5">
+          {WHITEOAK_RULES.map((rule) => (
+            <li key={rule} className="flex gap-2 text-sm leading-relaxed text-fg">
+              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+              <span className="min-w-0 break-words">{rule}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="rounded-lg bg-bg-elevated p-4 shadow-[var(--shadow-border)]">
+        <p className="text-[11px] uppercase tracking-wide text-accent">Every source</p>
+        <ul className="mt-2 space-y-2">
+          {WHITEOAK_SOURCES.map((source) => (
+            <li key={source.id} className="min-w-0 rounded-md bg-bg p-3 shadow-[var(--shadow-border)]">
+              <a href={source.url} target="_blank" rel="noreferrer noopener" className="break-words text-sm font-medium text-fg underline decoration-border underline-offset-4 hover:decoration-accent">
+                {source.title}
+              </a>
+              <p className="mt-1 text-xs leading-relaxed text-muted">{source.quote}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 }
 
 function readNotes(): Record<string, string> {

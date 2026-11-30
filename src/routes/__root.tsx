@@ -9,7 +9,10 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      // maximum-scale stops iOS from leaving the page zoomed after focusing an
+      // input, which is what made the board look like it overlapped the screen.
+      // `viewport-fit=cover` lets the safe-area padding actually apply.
+      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" },
       { title: APP_NAME },
       {
         name: "description",

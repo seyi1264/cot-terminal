@@ -32,8 +32,10 @@ export type TradingSignal = {
   action: "WAIT";
   label: "COT context aligned" | "COT context conflicted" | "Insufficient confirmation";
   summary: string;
+  /** Non-commercial book: White Oak calls this the institutional read. */
   institutional: "BULLISH" | "BEARISH" | "MIXED";
-  speculators: "BULLISH" | "BEARISH" | "MIXED";
+  /** Commercial book: hedgers, read as inverse context. */
+  commercialHedge: "BULLISH" | "BEARISH" | "MIXED";
 };
 
 export type PositioningWarning = {
@@ -215,10 +217,12 @@ export type InstrumentReport = {
   historical?: HistoricalSetupRead;
 };
 
+export type CotBoardSource = "live" | "cache" | "bundled" | "unavailable";
+
 export type CotBoard = {
   asOf: string;
   fetchedAt: string;
-  source: "legacy" | "unavailable";
+  source: CotBoardSource;
   lagNote: string;
   instruments: InstrumentReport[];
 };

@@ -29,68 +29,74 @@ export function HowToRead({
               verified identities for every trader in a group.
             </p>
             <p>
-              <strong className="font-medium text-fg">Non-commercials are the directional institutional book.</strong>{" "}
-              In the CFTC report this bucket includes banks, large hedge funds, and other major
-              institutions. It is not a list of every trader identity; it is the large-reportable
-              speculative book. Adding to a winning book is accumulation; cutting a winning book
-              is profit taking.
+              <strong className="font-medium text-fg">Non-commercials are the institutions.</strong>{" "}
+              In White Oak&apos;s words this is the book that moves price: the largest banks, hedge funds and
+              other major institutions. Read it as long, short, total, % long and % short per report, and
+              follow how those five numbers change week to week.
             </p>
             <p>
-              <strong className="font-medium text-fg">Commercials are corporate hedgers, not hedge funds.</strong>{" "}
-              This group represents businesses hedging real exposure. Their positioning is read as
-              inverse context: commercial net shorts can support a bid interpretation, while
-              commercial net longs can support an offer interpretation.
+              <strong className="font-medium text-fg">Commercials are hedgers, read the other way.</strong>{" "}
+              This group is businesses hedging real exposure, so their book is inverse context: commercial
+              net shorts support a bid interpretation, commercial net longs support an offer interpretation.
+              They are not &ldquo;the smart money&rdquo; and they are not speculators.
             </p>
             <p>
-              <strong className="font-medium text-fg">Difference = spec net − commercial net.</strong>{" "}
-              Two minuses make a plus: specs long and corporations short is a combined institutional
-              bid. The all-history index (0–100) flags extremes; the 13-week average damps noise.
-              When a book approaches its historical high or low, profit taking is the base case.
+              <strong className="font-medium text-fg">An extreme is a record, and it is fuel.</strong>{" "}
+              White Oak compares today&apos;s book with the high and low of its own history — &ldquo;exceeding
+              previous extremes&rdquo;, &ldquo;all-time high on their shorts&rdquo;. An extreme is the fuel
+              for profit taking, not a reversal entry, and it is judged with the history that existed at that
+              report, never with later prints.
             </p>
             <p>
-              <strong className="font-medium text-fg">Institutional distribution at the top.</strong>{" "}
-              If commercials are net short while large specs and retail are net long, the pattern can
-              read as a distribution / top-risk context: institutions may be selling into speculative
-              buy liquidity. This is a framework cue, not a certainty trigger.
+              <strong className="font-medium text-fg">The sequence comes before the label.</strong>{" "}
+              Institutions accumulate, push price into expansion, take profits, distribute, then re-accumulate.
+              Name the stage first; a stance without a stage is just a number.
             </p>
             <p>
-              <strong className="font-medium text-fg">Early exit signal.</strong>{" "}
-              Watch for price still near a recent high while commercial net short exposure shrinks,
-              the WO difference rolls over, and open interest contracts. That can be a useful early
-              warning that the book is unwinding, but it still needs chart confirmation.
+              <strong className="font-medium text-fg">The force of price.</strong>{" "}
+              Every market carries a monthly and a weekly line of trend, temporary force and momentum, read
+              from the last confirmed swing high and low. When the two timeframes disagree, his answer is to
+              wait. The detail panel now prints that row alongside the positioning read.
             </p>
             <p>
-              <strong className="font-medium text-fg">Short covering vs. new long accumulation.</strong>{" "}
-              Both can lift the commercial net line, but they are not the same. Short covering is
-              usually a profit-taking move with falling open interest; fresh long accumulation is a
-              stronger conviction read with rising open interest. Context matters.
+              <strong className="font-medium text-fg">The White Oak difference is this app&apos;s own
+              measure.</strong>{" "}
+              Difference = institutional net − commercial net, with an all-history 0&ndash;100 index and a
+              13-week average to damp noise. It is a convenient summary of &ldquo;institutions long while
+              hedgers are short&rdquo;, not a published White Oak number; the sources for everything here are
+              one tap away under Sources.
             </p>
             <p>
-              <strong className="font-medium text-fg">Hedge-fund cycle.</strong>{" "}
-              The classic sequence is trapped shorts, forced short covering, trend flip, and then
-              speculative expansion. That sequence is a useful framework for reading positioning,
-              not a hard rule for every market.
+              <strong className="font-medium text-fg">Price still has to confirm.</strong>{" "}
+              &ldquo;Follow the storyline before the signal.&rdquo; A weekly trend has to form, or weekly
+              supply has to be removed, before his read becomes a trade. That is why the app&apos;s default
+              action is WAIT and why a trade label needs a saved zone, price inside it and a reaction.
             </p>
             <p>
-              <strong className="font-medium text-fg">Retail divergence</strong> is small specs
-              standing the other way from that combined view — a confirming tell at extremes, not
-              a trigger on its own.
+              <strong className="font-medium text-fg">Retail is not part of the COT read.</strong>{" "}
+              He reads the non-reportable book only as context. Crowded retail against a stretched institution
+              book is a warning about risk, never a standalone trigger.
             </p>
             <p>
-              <strong className="font-medium text-fg">Weekly briefing</strong> ranks the biggest
-              positioning changes first. Largest shifts show where the White Oak difference moved
-              most; extreme readings show when positioning is near its all-history boundary; active
-              flow shows which books are doing the work.
+              <strong className="font-medium text-fg">Open interest and retail are context, not score.</strong>{" "}
+              Exchange open interest changes participation, not direction, and his public method never scores
+              it; his own &ldquo;total size&rdquo; is the group&apos;s own book, which the app prints. Retail
+              is a separate sentiment tool in his material. Neither moves the stance.
+            </p>
+            <p>
+              <strong className="font-medium text-fg">Commercial extremes are context too.</strong>{" "}
+              A record commercial book is read through the institutional story — the hedging context
+              confirms or counters by one point — rather than as a contrarian entry on its own.
             </p>
             <p>
               <strong className="font-medium text-fg">News alignment</strong> compares recent
-              instrument-specific headlines with the current stance. Aligned means the headline
-              tone supports the COT read; Diverged means it points the other way; Neutral means
-              there is no reliable directional signal. News is context, not confirmation by itself.
+              instrument-specific headlines with the current stance. Aligned means the headline tone supports
+              the COT read; Diverged means it points the other way; Neutral means there is no reliable
+              directional signal. News is context, not confirmation by itself.
             </p>
             <p>
               The board fetches the latest available CFTC report when it loads or when you press
-              Refresh. CFTC publishes Friday data for Tuesday’s close, so the displayed date is
+              Refresh. CFTC publishes Friday data for Tuesday&rsquo;s close, so the displayed date is
               the position date, not the publication date. If the live feed is unavailable, the
               board marks itself as a snapshot. Always confirm the read against chart zones before
               acting.

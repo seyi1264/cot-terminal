@@ -2,11 +2,18 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Info, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatContracts, formatDate, formatSigned } from "@/lib/cot/format";
-import { getMarketHistory, getMarketPrice, getMarketTimeframes, MARKET_PRICE_REFRESH_MS } from "@/lib/cot/price.functions";
+import { getMarketHistory, getMarketPrice, getMarketTimeframes, MARKET_PRICE_REFRESH_MS, type MarketCandle } from "@/lib/cot/price.functions";
 import { analyzePositioningPriceAnalogs, type PositioningPriceAnalogRead } from "@/lib/cot/positioning-price-analogs";
-import { doesStanceSupportZone, stanceInPairQuote } from "@/lib/cot/instruments";
+import { doesStanceSupportZone, PRICE_SYMBOLS, stanceInPairQuote } from "@/lib/cot/instruments";
 import { chooseActiveZone } from "@/lib/cot/zone-selection";
 import { analyzeMultiTimeframe, type MultiTimeframeRead } from "@/lib/cot/price-action";
+import {
+  describePriceConfirmation,
+  readInstrumentForce,
+  type ForceOfPriceRead,
+  type MarketSequence,
+} from "@/lib/cot/force-price";
+import { currentPointInTimePercentile } from "@/lib/cot/positioning-history";
 import { listThesisZones, type ThesisZone } from "@/lib/cot/zones.functions";
 import type { InstrumentReport } from "@/lib/cot/types";
 import {
@@ -23,29 +30,8 @@ import { NewsFeed } from "@/components/news-feed";
 import { StanceChip } from "@/components/stance-chip";
 import { Button } from "@/components/ui/button";
 import { ZoneEditor } from "@/components/zone-editor";
+import { WhiteOakSources } from "@/components/white-oak-sources";
 import { cn } from "@/lib/utils";
-
-const PRICE_SYMBOLS: Record<string, string> = {
-  EURUSD: "EURUSD=X",
-  GBPUSD: "GBPUSD=X",
-  USDJPY: "JPY=X",
-  AUDUSD: "AUDUSD=X",
-  USDCAD: "CAD=X",
-  USDCHF: "CHF=X",
-  NZDUSD: "NZDUSD=X",
-  USDMXN: "MXN=X",
-  DXY: "DX-Y.NYB",
-  XAUUSD: "GC=F",
-  XAGUSD: "SI=F",
-  HG: "HG=F",
-  CL: "CL=F",
-  NG: "NG=F",
-  ES: "ES=F",
-  NQ: "NQ=F",
-  ZN: "ZN=F",
-  ZB: "ZB=F",
-  BTC: "BTC-USD",
-};
 
 type MarketConfirmation = {
   status: "loading" | "ready" | "unavailable";
@@ -55,6 +41,7 @@ type MarketConfirmation = {
   zone: ThesisZone | null;
   priceAction: MultiTimeframeRead | null;
   positioningAnalogs: PositioningPriceAnalogRead | null;
+  force: ForceOfPriceRead | null;
 };
 
 export function DetailPanel({
@@ -71,7 +58,7 @@ export function DetailPanel({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-bg/70 data-[state=open]:animate-in" />
         <Dialog.Content
-          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col overflow-y-auto bg-bg-elevated shadow-[var(--shadow-border)] outline-none data-[state=open]:animate-in"
+          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col overflow-y-auto overflow-x-hidden bg-bg-elevated shadow-[var(--shadow-border)] outline-none data-[state=open]:animate-in"
           aria-describedby={undefined}
         >
           {report ? <DetailBody report={report} onClose={onClose} /> : null}
@@ -96,17 +83,27 @@ function DetailBody({
     zone: null,
     priceAction: null,
     positioningAnalogs: null,
+    force: null,
   });
+  const [materialsOpen, setMaterialsOpen] = useState(false);
+  const [weeklyCandles, setWeeklyCandles] = useState<MarketCandle[]>([]);
+  const forceRead = useMemo(
+    () => readInstrumentForce(report.series, weeklyCandles, currentPointInTimePercentile(report)),
+    [report, weeklyCandles],
+  );
+  const sequence = forceRead.sequence;
   const zonesRef = useRef<ThesisZone[]>([]);
   const recent = useMemo(() => [...report.series].slice(-13).reverse(), [report.series]);
   const signalChecklist = useMemo(() => {
     const distributionSetup = isDistributionSetup(report.woDiff, report.noncomm, report.comm, report.retail);
     const commercialExit = hasCommercialExitContext(report.comm, report.woDiff, report.oiChange, report.series);
-    const freshAccumulation = report.noncomm.net > 0 && report.noncomm.flow.kind === "accum-long" && report.oiChange > 0;
+    // His accumulation read is the institutional book growing. Exchange open
+    // interest is context in his material, so it is not required here.
+    const freshAccumulation = report.noncomm.net > 0 && report.noncomm.flow.kind === "accum-long";
     return [
       { label: "Distribution setup", active: distributionSetup, detail: "Commercial and large-spec books are stretched while retail remains net long; this is top-risk context, not a certainty trigger." },
-      { label: "Commercial unwind context", active: commercialExit, detail: "Commercial net shorts are shrinking as WO difference rolls off a recent peak and OI contracts. Price-near-high and chart confirmation are not assessed here." },
-      { label: "Fresh large-spec accumulation", active: freshAccumulation, detail: "Large specs are adding longs with expanding OI: a COT accumulation pattern, not price confirmation." },
+      { label: "Commercial unwind context", active: commercialExit, detail: "Commercial net shorts are shrinking while the positioning line rolls off a recent peak with contracting open interest. Context only: his public method does not score open interest, and price confirmation is not assessed here." },
+      { label: "Fresh large-spec accumulation", active: freshAccumulation, detail: "The institutions are adding longs. A COT accumulation pattern, not price confirmation." },
     ];
   }, [report]);
 
@@ -143,7 +140,7 @@ function DetailBody({
   useEffect(() => {
     let active = true;
     const symbol = PRICE_SYMBOLS[report.pair];
-    setMarketConfirmation({ status: "loading", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null });
+    setMarketConfirmation({ status: "loading", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null, force: null });
     if (!symbol) {
       setMarketConfirmation((current) => ({ ...current, status: "unavailable" }));
       return () => { active = false; };
@@ -157,6 +154,7 @@ function DetailBody({
     ]).then(([price, timeframes, priceHistory, zones]) => {
       if (!active) return;
       zonesRef.current = zones;
+      setWeeklyCandles(timeframes.weekly);
       const currentZone = chooseActiveZone(
         zones,
         report.code,
@@ -183,7 +181,7 @@ function DetailBody({
         ),
       });
     }).catch(() => {
-      if (active) setMarketConfirmation({ status: "unavailable", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null });
+      if (active) setMarketConfirmation({ status: "unavailable", currentPrice: null, previousClose: null, cotPeriodPriceChange: null, zone: null, priceAction: null, positioningAnalogs: null, force: null });
     });
     return () => { active = false; };
   }, [
@@ -272,15 +270,30 @@ function DetailBody({
           pair={report.pair}
           stance={report.stance}
           positioning={{ net: report.noncomm.net, index: report.noncomm.index, dShort: report.noncomm.dShort, dNet: report.noncomm.dNet }}
+          weeklyTrend={forceRead.force?.weekly.trend ?? "range"}
+          confirmation={describePriceConfirmation(weeklyCandles)}
         />
 
+        <ForcePanel force={forceRead.force} sequence={sequence} />
+
         <section>
-          <p className="text-[11px] uppercase tracking-wide text-subtle">White Oak reading</p>
-          <h3 className="mt-1 font-display text-xl text-fg">{report.headline}</h3>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wide text-subtle">White Oak reading</p>
+              <h3 className="mt-1 font-display text-xl text-fg">{report.headline}</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMaterialsOpen(true)}
+              className="shrink-0 rounded-full border border-border px-3 py-1 text-[11px] text-muted hover:border-accent/50 hover:text-accent"
+            >
+              Sources
+            </button>
+          </div>
           <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">{report.body}</p>
 
           <div className="mt-4 rounded-lg border border-border bg-bg p-3">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">Institutional signal checklist</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-subtle">Institutional book and commercial context checklist</p>
             <ul className="mt-3 space-y-2">
               {signalChecklist.map((item) => (
                 <li key={item.label} className="flex items-start gap-2 text-sm text-fg">
@@ -327,12 +340,12 @@ function DetailBody({
 
         <section className="grid gap-3 md:grid-cols-2">
           <DecisionCard
-            title="Open interest read"
+            title="Open interest read (context only)"
             tone={oiContext.tone}
             label={oiContext.label}
           />
           <DecisionCard
-            title="Retail divergence"
+            title="Retail divergence (separate tool)"
             tone={retailContext.tone}
             label={retailContext.label}
           />
@@ -614,6 +627,10 @@ function TradingSignalPanel({
   pair: string;
   stance: InstrumentReport["stance"];
   positioning: { net: number; index: number; dShort: number; dNet: number };
+  /** His weekly trend, from the same force read the panel shows. */
+  weeklyTrend: "up" | "down" | "range";
+  /** His weekly structure in plain words, in place of BOS/CHOCH. */
+  confirmation: string;
 }) {
   const currentPrice = market.currentPrice;
   const previousClose = market.previousClose;
@@ -629,7 +646,12 @@ function TradingSignalPanel({
       || (zoneDirection === "supply" && market.priceAction.direction === "Bearish"));
   const aligned = signal.label === "COT context aligned";
   const cotSupportsZone = zoneDirection !== undefined && doesStanceSupportZone(pair, stance, zoneDirection);
-  const action = aligned && cotSupportsZone && priceConfirmed && priceActionConfirmed
+  // His entry rule in plain words: the weekly trend has to form in the
+  // direction of the zone. A demand entry needs the weekly trend up; a supply
+  // entry needs it down. BOS/CHOCH is kept below as the execution detail.
+  const weeklyTrendConfirms = (zoneDirection === "demand" && weeklyTrend === "up")
+    || (zoneDirection === "supply" && weeklyTrend === "down");
+  const action = aligned && cotSupportsZone && priceConfirmed && weeklyTrendConfirms && priceActionConfirmed
     ? zoneDirection === "demand" ? "LONG" : "SHORT"
     : "WAIT";
   const tone = action === "LONG" ? "border-bid/40 bg-bid/10" : action === "SHORT" ? "border-offer/40 bg-offer/10" : "border-accent/40 bg-accent/10";
@@ -646,8 +668,10 @@ function TradingSignalPanel({
           ? `Price is not inside the saved ${market.zone.direction} zone. Wait for price to reach the zone before looking for confirmation.`
           : !priceConfirmed
             ? "Price is inside the saved zone, but the latest move has not confirmed the zone direction yet."
-            : !priceActionConfirmed
-              ? market.priceAction?.summary ?? "Price-action confirmation is unavailable."
+            : !weeklyTrendConfirms
+              ? `No weekly trend has formed in the direction of this ${market.zone.direction} zone yet. ${zoneDirection === "demand" ? "He waits for the weekly uptrend, or for weekly supply to be removed, before a long." : "He waits for the weekly downtrend, or for weekly demand to be removed, before a short."}`
+              : !priceActionConfirmed
+                ? "The weekly trend agrees, but the lower timeframes have not produced the entry trigger yet."
             : signal.summary;
   return (
     <section className={`rounded-lg border p-4 ${tone}`} aria-label="Trading signal">
@@ -659,6 +683,9 @@ function TradingSignalPanel({
         <span className="rounded-full border border-current/30 px-2 py-1 text-[10px] uppercase tracking-[0.12em] text-current">{signal.label}</span>
       </div>
       <p className="mt-3 text-sm leading-relaxed text-fg">{summary}</p>
+      <p className="mt-2 rounded-md bg-bg/50 p-2 text-xs leading-relaxed text-muted">
+        <span className="text-fg">Weekly structure:</span> {confirmation}
+      </p>
       <div className={cn(
         "mt-3 rounded-md border p-3",
         positioningWarning.level === "warning" ? "border-amber-400/40 bg-amber-500/10" :
@@ -672,10 +699,11 @@ function TradingSignalPanel({
         {market.zone ? ` · Saved zone: ${market.zone.lowerPrice}–${market.zone.upperPrice} ${market.zone.direction}` : " · Saved zone: none"}
       </p>
       <details className="mt-3 border-t border-border/70 pt-3">
-        <summary className="cursor-pointer list-none text-xs font-medium text-muted [&::-webkit-details-marker]:hidden">Timeframe and historical detail</summary>
+        <summary className="cursor-pointer list-none text-xs font-medium text-muted [&::-webkit-details-marker]:hidden">Execution timeframes and historical detail</summary>
         <div className="mt-3 space-y-3">
       {market.priceAction ? (
         <div className="mt-3 space-y-2 text-xs text-muted">
+          <p>Lower timeframes, as execution detail. His confirmation is the weekly structure above; these shift labels (BOS/CHOCH) only time the entry once a weekly trend exists.</p>
           <p>{market.priceAction.summary}</p>
           <div className="grid gap-2 sm:grid-cols-5">
             {(["monthly", "weekly", "daily", "fourHour", "oneHour"] as const).map((timeframe) => {
@@ -731,11 +759,57 @@ function TradingSignalPanel({
         </div>
       ) : null}
       <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-        <p className="rounded-md bg-bg/50 p-2 text-muted">Non-commercial large-spec book: <strong className="text-fg">{signal.institutional}</strong></p>
-        <p className="rounded-md bg-bg/50 p-2 text-muted">Commercial hedger book (inverse context): <strong className="text-fg">{signal.speculators}</strong></p>
+        <p className="rounded-md bg-bg/50 p-2 text-muted">Non-commercial book (his institutions): <strong className="text-fg">{signal.institutional}</strong></p>
+        <p className="rounded-md bg-bg/50 p-2 text-muted">Commercial book (hedgers, inverse context): <strong className="text-fg">{signal.commercialHedge}</strong></p>
       </div>
         </div>
       </details>
+      <WhiteOakSources open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
+    </section>
+  );
+}
+
+function ForcePanel({
+  force,
+  sequence,
+}: {
+  force: ForceOfPriceRead | null;
+  sequence: MarketSequence | null;
+}) {
+  if (!force && !sequence) return null;
+  return (
+    <section className="rounded-lg border border-border bg-bg p-4">
+      <p className="text-[11px] uppercase tracking-[0.14em] text-accent">Force of price</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted">
+        Monthly and weekly trend, temporary force and momentum, derived from the weekly closes — the same row his report prints for every market.
+      </p>
+      {force ? (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {[force.monthly, force.weekly].map((frame) => (
+            <div key={frame.timeframe} className="min-w-0 rounded-md bg-bg-elevated p-3 text-xs shadow-[var(--shadow-border)]">
+              <p className="text-[10px] uppercase tracking-wide text-subtle">{frame.timeframe === "monthly" ? "Monthly" : "Weekly"}</p>
+              <dl className="mt-2 space-y-1">
+                <div className="flex items-baseline justify-between gap-2"><dt className="text-muted">Trend</dt><dd className="font-mono text-fg">{frame.trend}</dd></div>
+                <div className="flex items-baseline justify-between gap-2"><dt className="text-muted">Temp force</dt><dd className="font-mono text-fg">{frame.tempForce}</dd></div>
+                <div className="flex items-baseline justify-between gap-2"><dt className="text-muted">Momentum</dt><dd className="font-mono text-fg">{frame.momentum} ({frame.momentumPercent >= 0 ? "+" : ""}{frame.momentumPercent.toFixed(1)}%)</dd></div>
+              </dl>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 rounded-md bg-bg-elevated p-3 text-xs text-muted">Weekly price history is unavailable, so the force read cannot be computed for this market.</p>
+      )}
+      {force ? <p className="mt-3 text-sm leading-relaxed text-fg">{force.headline}. <span className="text-muted">{force.detail}</span></p> : null}
+      {sequence ? (
+        <div className="mt-3 rounded-md border border-border bg-bg-elevated p-3">
+          <p className="text-[10px] uppercase tracking-wide text-subtle">Institutional sequence</p>
+          <p className="mt-1 text-sm font-medium text-fg">{sequence.label}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted">{sequence.detail}</p>
+        </div>
+      ) : null}
+      <p className="mt-3 text-[11px] leading-relaxed text-subtle">
+        Derived from price here; his published force row also weighs the positioning story. Use it as context — the entry still needs supply, demand and a weekly trend.
+      </p>
     </section>
   );
 }
@@ -752,7 +826,7 @@ function Stat({
   tone?: "bid" | "offer";
 }) {
   return (
-    <div className="rounded-lg bg-bg p-3 shadow-[var(--shadow-border)]">
+    <div className="min-w-0 rounded-lg bg-bg p-3 shadow-[var(--shadow-border)]">
       <p className="text-[11px] uppercase tracking-wide text-subtle">{label}</p>
       <p
         className={

@@ -1,13 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { INSTRUMENT_BY_CODE } from "@/lib/cot/instruments";
+import { INSTRUMENT_BY_CODE, PRICE_SYMBOLS } from "@/lib/cot/instruments";
 import { fetchIntradayPrice } from "@/lib/cot/price.functions";
 import { sendPushToUsers } from "@/lib/cot/push.functions";
-
-const PRICE_SYMBOLS: Record<string, string> = {
-  EURUSD: "EURUSD=X", GBPUSD: "GBPUSD=X", USDJPY: "JPY=X", AUDUSD: "AUDUSD=X", USDCAD: "CAD=X",
-  USDCHF: "CHF=X", NZDUSD: "NZDUSD=X", USDMXN: "MXN=X", DXY: "DX-Y.NYB", XAUUSD: "GC=F", XAGUSD: "SI=F",
-  HG: "HG=F", CL: "CL=F", NG: "NG=F", ES: "ES=F", NQ: "NQ=F", ZN: "ZN=F", ZB: "ZB=F", BTC: "BTC-USD",
-};
 
 type ZoneRow = {
   id: string;

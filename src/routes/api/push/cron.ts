@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { loadBoard } from "@/lib/cot/cftc.server";
+import { loadLiveBoard } from "@/lib/cot/cftc.server";
 import { sendPushToAll } from "@/lib/cot/push.functions";
 
 export const Route = createFileRoute("/api/push/cron")({
@@ -10,9 +10,11 @@ export const Route = createFileRoute("/api/push/cron")({
         const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
         if (!expected || provided !== expected) return new Response("Unauthorized", { status: 401 });
 
-        const board = await loadBoard(true);
-        if (board.source !== "legacy") {
-          return Response.json({ ok: true, skipped: true, reason: "legacy-cftc-data-not-available", asOf: board.asOf });
+        // Alerts only fire on a genuinely fresh print: never on a cached board
+        // and never on the bundled snapshot, which would re-announce old data.
+        const board = await loadLiveBoard();
+        if (!board) {
+          return Response.json({ ok: true, skipped: true, reason: "live-cftc-data-not-available" });
         }
         const { getSql } = await import("@/lib/db");
         const sql = await getSql();

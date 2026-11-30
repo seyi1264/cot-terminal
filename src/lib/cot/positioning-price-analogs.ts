@@ -19,12 +19,23 @@ export type PositioningPriceAnalogRead = {
   summary: string;
 };
 
+/** Reports needed before a percentile is meaningful. */
+const MIN_HISTORY = 25;
+
+/**
+ * Percentile of the net position at `index` within the readings visible as of
+ * that report only. Using the full series would score a past report against
+ * history that did not exist yet, which inflates how comparable it looks to
+ * today's reading.
+ */
 function percentileAt(series: SeriesPoint[], index: number): number {
   const values = series.slice(0, index + 1).map((point) => point.n);
   const minimum = Math.min(...values);
   const maximum = Math.max(...values);
   return maximum === minimum ? 50 : ((series[index]!.n - minimum) / (maximum - minimum)) * 100;
 }
+
+export { percentileAt as pointInTimePercentile };
 
 function median(values: number[]): number {
   const sorted = [...values].sort((left, right) => left - right);
@@ -86,7 +97,7 @@ export function analyzePositioningPriceAnalogs(
   }
 
   const candidates: PositioningPriceAnalog[] = [];
-  for (let index = 12; index < series.length - 4; index += 1) {
+  for (let index = MIN_HISTORY; index < series.length - 4; index += 1) {
     const point = series[index]!;
     const percentile = percentileAt(series, index);
     const sameSide = lowerTail ? point.n < 0 : point.n > 0;
@@ -154,6 +165,6 @@ export function analyzePositioningPriceAnalogs(
     medianFourWeekReturn,
     middleRange,
     scenario,
-    summary: `Non-commercials are at a historical ${sideText} extreme. ${episodes.length} non-overlapping past reports had the same net-position side and a similar historical percentile. Their median market-price move over the following four weeks was ${medianFourWeekReturn >= 0 ? "+" : ""}${medianFourWeekReturn.toFixed(2)}%.${buildText} This is historical context, not a validated forecast.`,
+    summary: `Non-commercials are at a historical ${sideText} extreme. ${episodes.length} non-overlapping past reports had the same net-position side and a similar percentile within the history visible at that time. Their median market-price move over the following four weeks was ${medianFourWeekReturn >= 0 ? "+" : ""}${medianFourWeekReturn.toFixed(2)}%.${buildText} This is historical context, not a validated forecast.`,
   };
 }

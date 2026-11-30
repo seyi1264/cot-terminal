@@ -1,3 +1,5 @@
 .vercel
 .env*
 node_modules
+.backtest-cache
+backtest-reports

@@ -47,6 +47,21 @@ test("open-interest price comparison uses matching COT report dates", () => {
   assert.equal(getCotPeriodPriceChange([], "2025-01-07", "2025-01-14"), null);
 });
 
+test("report dates without a trading day fall back to the last close before them", () => {
+  // CFTC stamps Tuesdays; daily bars only exist for trading days.
+  const change = getCotPeriodPriceChange(
+    [
+      { date: "2025-01-06", close: 100 },
+      { date: "2025-01-13", close: 104 },
+      { date: "2025-01-14", close: 110 },
+    ],
+    "2025-01-07",
+    "2025-01-14",
+  );
+  assert.equal(change, 10);
+  assert.equal(getCotPeriodPriceChange([{ date: "2025-01-20", close: 1 }], "2025-01-07", "2025-01-14"), null);
+});
+
 test("only explicit extreme COT rules are matched before separate price confirmation", () => {
   const groups = { commercial: { net: -20_000 }, noncommercial: { net: 25_000 } };
   const strong = buildTriggerLogic(82, groups.commercial, groups.noncommercial, "strong-bid");
@@ -148,6 +163,38 @@ test("extreme institutional short covering is flagged as a relief rally until de
   );
 });
 
+test("commercial extremes, retail and open interest are context, never score", () => {
+  const def = INSTRUMENTS.find((item) => item.code === "099741")!;
+  const build = (commercialLong: number, commercialShort: number, retailLong: number) =>
+    Array.from({ length: 12 }, (_, index) => ({
+      cftc_contract_market_code: def.code,
+      report_date_as_yyyy_mm_dd: new Date(2025, 0, 1 + index * 7).toISOString().slice(0, 10),
+      open_interest_all: 500_000,
+      noncomm_positions_long_all: 100_000 + index * 6_000,
+      noncomm_positions_short_all: 40_000,
+      noncomm_postions_spread_all: 0,
+      comm_positions_long_all: commercialLong,
+      comm_positions_short_all: commercialShort,
+      nonrept_positions_long_all: retailLong,
+      nonrept_positions_short_all: 20_000,
+      change_in_open_interest_all: index % 2 ? 9_000 : -9_000,
+      change_in_noncomm_long_all: 6_000,
+      change_in_noncomm_short_all: 0,
+      change_in_comm_long_all: 0,
+      change_in_comm_short_all: 0,
+      change_in_nonrept_long_all: 0,
+      change_in_nonrept_short_all: 0,
+    }));
+
+  // Same institutional book; only the commercial extreme and the retail crowd differ.
+  const baseline = analyzeInstrument(def, build(150_000, 250_000, 40_000))!;
+  const commercialExtreme = analyzeInstrument(def, build(20_000, 480_000, 40_000))!;
+  const retailCrowd = analyzeInstrument(def, build(150_000, 250_000, 300_000))!;
+  assert.equal(commercialExtreme.score, baseline.score, "a commercial extreme must not move the score");
+  assert.equal(retailCrowd.score, baseline.score, "retail crowding must not move the score");
+  assert.notEqual(commercialExtreme.comm.index, baseline.comm.index, "the commercial extreme is real, it just is not scored");
+});
+
 test("stretched long positioning flags the institutional profit-taking handoff to retail", () => {
   const def = INSTRUMENTS.find((item) => item.code === "097741")!;
   const rows = Array.from({ length: 9 }, (_, index) => {
@@ -176,8 +223,8 @@ test("stretched long positioning flags the institutional profit-taking handoff t
   const report = analyzeInstrument(def, rows);
   assert.ok(report, "report should exist");
   assert.ok(
-    report!.flags.some((flag) => /institutional.*(long.*(exit|profit)|handoff)|retail.*long|crowded.*long/i.test(flag)),
-    `expected a stretched-long / retail handoff warning, got: ${report!.flags.join(" | ")}`,
+    report!.flags.some((flag) => /record|all-history|profit taking|retail is crowded/i.test(flag)),
+    `expected a record / profit-taking / retail context flag, got: ${report!.flags.join(" | ")}`,
   );
   assert.equal(report!.zone?.quality, "Not assessed");
   assert.equal(report!.zone?.alignment, "Not assessed");

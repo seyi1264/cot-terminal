@@ -1,24 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzePositioningPriceAnalogs } from "./positioning-price-analogs.ts";
+import { analyzePositioningPriceAnalogs, pointInTimePercentile } from "./positioning-price-analogs.ts";
 import type { MarketCandle } from "./price.functions.ts";
 import type { SeriesPoint } from "./types.ts";
 
+// 38 weekly reports of the non-commercial net, shaped so that two reports sit
+// near the 8th percentile within their own history, which is what the analog
+// search treats as comparable to a current reading at the 10th.
+const NETS = [
+  100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+  100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+  100, 100, 100, 100, 100, 100, 100, 20, 100, 100,
+  100, 100, 100, 100, 100, 20, 100, 100,
+];
+
 function fixtures(): { series: SeriesPoint[]; prices: MarketCandle[] } {
-  const nets = [
-    -100, -70, -30, 10, 50, 90, 120, 100, 80, 60, 40, 20,
-    -20, -40, -60, -80, -100, -80, -60, -40, -20, 0, 20, 40,
-    60, 40, 20, 0, -20, -40, -60, -80, -100, -80, -60, -40,
-  ];
-  const series = Array.from({ length: 36 }, (_, index) => ({
+  const series = NETS.map((n, index) => ({
     d: new Date(Date.UTC(2020, 0, 7 + index * 7)).toISOString().slice(0, 10),
-    n: nets[index]!,
+    n,
     c: 0,
     r: 0,
     w: 0,
     o: 1,
   }));
-  const prices = Array.from({ length: 46 }, (_, index) => {
+  const prices = Array.from({ length: 44 }, (_, index) => {
     const close = 100 + index;
     return {
       date: new Date(Date.UTC(2020, 0, 6 + index * 7)).toISOString(),
@@ -33,17 +38,30 @@ function fixtures(): { series: SeriesPoint[]; prices: MarketCandle[] } {
 
 test("matches similar institutional short tails to post-report price returns", () => {
   const { series, prices } = fixtures();
-  const read = analyzePositioningPriceAnalogs(series, prices, -80, 10, true);
+  const read = analyzePositioningPriceAnalogs(series, prices, 20, 10, true);
   assert.equal(read.status, "ready");
   assert.equal(read.side, "short");
-  assert.ok(read.matches.length > 0);
-  assert.ok(read.sampleSize >= read.matches.length);
+  assert.equal(read.sampleSize, 2);
+  assert.equal(read.sampleSize, read.matches.length);
   assert.ok(read.priceUpRate! > 0);
   assert.ok(read.medianFourWeekReturn! > 0);
   assert.ok(read.middleRange!.low <= read.middleRange!.high);
   assert.match(read.scenario!, /Tentative upside-leaning scenario/);
   assert.match(read.scenario!, /only 2 separated historical cases/);
   assert.match(read.summary, /not a validated forecast/i);
+});
+
+test("each analog is judged with the percentile visible at its own report", () => {
+  const { series } = fixtures();
+  const index = 27;
+  const atTime = pointInTimePercentile(series, index);
+  const within = series.slice(0, index + 1).map((point) => point.n);
+  const expected = ((series[index]!.n - Math.min(...within)) / (Math.max(...within) - Math.min(...within))) * 100;
+  assert.ok(atTime !== null);
+  assert.equal(atTime, expected);
+  const fullSeries = series.map((point) => point.n);
+  const fullRange = ((series[index]!.n - Math.min(...fullSeries)) / (Math.max(...fullSeries) - Math.min(...fullSeries))) * 100;
+  assert.notEqual(atTime, fullRange, "later prints must not move an earlier percentile");
 });
 
 test("does not invent an analog when positioning is not at an extreme", () => {

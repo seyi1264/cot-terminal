@@ -48,7 +48,7 @@ export function InstrumentCard({
 
       <div className="mt-5 flex items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-subtle">WO difference</p>
+          <p className="text-[11px] uppercase tracking-wide text-subtle">WO difference (futures)</p>
           <p
             className={cn(
               "mt-1 font-mono text-2xl tabular",

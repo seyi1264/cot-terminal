@@ -84,10 +84,19 @@ share that rule. Before this, the percentile and the "is this an extreme" test
 were derived from the whole series, so the newest print was counted among its
 own historical extremes and the reported hit rates were inflated.
 
-Two smaller corrections: the dollar-complex read derives USD bias the same way
-for every FX future — a long foreign-currency futures book is a stronger foreign
-currency and a weaker dollar, so long CAD futures reads as USD offered — with
-DXY the only direct dollar read. The Yahoo price symbol table lives in
+The dollar-complex read derives USD bias the same way for every FX future — a
+long foreign-currency futures book is a stronger foreign currency and a weaker
+dollar, with DXY the only direct dollar read. When that futures direction is
+expressed as a USD-base spot pair (USDJPY, USDCAD, USDCHF or USDMXN), the quoted
+pair direction reverses: a bid in the foreign-currency future maps to an offer
+in the pair. CME's Japanese yen, Canadian dollar, Swiss franc and Mexican peso
+contract-spec pages identify those futures as JPY/USD, CAD/USD, CHF/USD and
+MXN/USD, respectively; White Oak's public USDJPY analyses discuss pair-side
+short positioning and short covering as drivers of a move higher, but do not state
+a universal inversion formula. The app therefore keeps the futures book intact
+and translates it once when expressing a chart-pair signal. The same shared
+conversion is used for displayed signals, chart-zone context and backtest returns;
+these sources are in `white-oak-materials.ts`. The Yahoo price symbol table lives in
 `instruments.ts` instead of being copied into four components, one of which had
 drifted enough to blank the CAD and CHF charts. The open-interest read also
 matches a report date to the last trading close on or before it, so a Tuesday

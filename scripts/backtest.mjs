@@ -34,6 +34,7 @@ import {
   stdev,
   weeklyPrints,
 } from "../src/lib/cot/backtest.ts";
+import { directionInPairQuote, USD_BASE_PAIRS } from "../src/lib/cot/instruments.ts";
 
 const CACHE_DIR = ".backtest-cache";
 const REPORT_DIR = "backtest-reports";
@@ -51,25 +52,25 @@ const Z_95 = 1.96;
  * uses the same set (`USD_BASE_PAIRS` in instruments.ts); DXY is not inverted.
  */
 const INSTRUMENTS = [
-  { code: "099741", symbol: "EUR", pair: "EURUSD", priceSymbol: "EURUSD=X", invert: false },
-  { code: "096742", symbol: "GBP", pair: "GBPUSD", priceSymbol: "GBPUSD=X", invert: false },
-  { code: "097741", symbol: "JPY", pair: "USDJPY", priceSymbol: "JPY=X", invert: true },
-  { code: "232741", symbol: "AUD", pair: "AUDUSD", priceSymbol: "AUDUSD=X", invert: false },
-  { code: "090741", symbol: "CAD", pair: "USDCAD", priceSymbol: "CAD=X", invert: true },
-  { code: "092741", symbol: "CHF", pair: "USDCHF", priceSymbol: "CHF=X", invert: true },
-  { code: "112741", symbol: "NZD", pair: "NZDUSD", priceSymbol: "NZDUSD=X", invert: false },
-  { code: "095741", symbol: "MXN", pair: "USDMXN", priceSymbol: "MXN=X", invert: true },
-  { code: "098662", symbol: "DXY", pair: "DXY", priceSymbol: "DX-Y.NYB", invert: false },
-  { code: "088691", symbol: "XAU", pair: "XAUUSD", priceSymbol: "GC=F", invert: false },
-  { code: "084691", symbol: "XAG", pair: "XAGUSD", priceSymbol: "SI=F", invert: false },
-  { code: "085692", symbol: "HG", pair: "HG", priceSymbol: "HG=F", invert: false },
-  { code: "067651", symbol: "CL", pair: "CL", priceSymbol: "CL=F", invert: false },
-  { code: "023651", symbol: "NG", pair: "NG", priceSymbol: "NG=F", invert: false },
-  { code: "13874A", symbol: "ES", pair: "ES", priceSymbol: "ES=F", invert: false },
-  { code: "209742", symbol: "NQ", pair: "NQ", priceSymbol: "NQ=F", invert: false },
-  { code: "043602", symbol: "ZN", pair: "ZN", priceSymbol: "ZN=F", invert: false },
-  { code: "020601", symbol: "ZB", pair: "ZB", priceSymbol: "ZB=F", invert: false },
-  { code: "133741", symbol: "BTC", pair: "BTC", priceSymbol: "BTC-USD", invert: false },
+  { code: "099741", symbol: "EUR", pair: "EURUSD", priceSymbol: "EURUSD=X" },
+  { code: "096742", symbol: "GBP", pair: "GBPUSD", priceSymbol: "GBPUSD=X" },
+  { code: "097741", symbol: "JPY", pair: "USDJPY", priceSymbol: "JPY=X" },
+  { code: "232741", symbol: "AUD", pair: "AUDUSD", priceSymbol: "AUDUSD=X" },
+  { code: "090741", symbol: "CAD", pair: "USDCAD", priceSymbol: "CAD=X" },
+  { code: "092741", symbol: "CHF", pair: "USDCHF", priceSymbol: "CHF=X" },
+  { code: "112741", symbol: "NZD", pair: "NZDUSD", priceSymbol: "NZDUSD=X" },
+  { code: "095741", symbol: "MXN", pair: "USDMXN", priceSymbol: "MXN=X" },
+  { code: "098662", symbol: "DXY", pair: "DXY", priceSymbol: "DX-Y.NYB" },
+  { code: "088691", symbol: "XAU", pair: "XAUUSD", priceSymbol: "GC=F" },
+  { code: "084691", symbol: "XAG", pair: "XAGUSD", priceSymbol: "SI=F" },
+  { code: "085692", symbol: "HG", pair: "HG", priceSymbol: "HG=F" },
+  { code: "067651", symbol: "CL", pair: "CL", priceSymbol: "CL=F" },
+  { code: "023651", symbol: "NG", pair: "NG", priceSymbol: "NG=F" },
+  { code: "13874A", symbol: "ES", pair: "ES", priceSymbol: "ES=F" },
+  { code: "209742", symbol: "NQ", pair: "NQ", priceSymbol: "NQ=F" },
+  { code: "043602", symbol: "ZN", pair: "ZN", priceSymbol: "ZN=F" },
+  { code: "020601", symbol: "ZB", pair: "ZB", priceSymbol: "ZB=F" },
+  { code: "133741", symbol: "BTC", pair: "BTC", priceSymbol: "BTC-USD" },
 ];
 
 function parseArgs(argv) {
@@ -364,6 +365,7 @@ async function main() {
     const prints = weeklyPrints(rows);
     const raw = buildBacktestRows(prints, bars, {
       horizons: [...DEFAULT_HORIZONS],
+      pair: instrument.pair,
       minHistory: options.minHistory,
       window: options.window || undefined,
       start: options.start || undefined,
@@ -374,9 +376,11 @@ async function main() {
       continue;
     }
 
-    // `raw` keeps the futures direction; `final` is the quote the app displays,
-    // which is inverted for USDxxx pairs.
-    const final = raw.map((row) => ({ ...row, direction: instrument.invert ? -row.direction : row.direction }));
+    // `raw` keeps the futures direction; `final` uses the chart's quoted pair.
+    const final = raw.map((row) => ({
+      ...row,
+      direction: directionInPairQuote(instrument.pair, row.direction),
+    }));
     results.push({ instrument, raw, final });
   }
 
@@ -420,7 +424,7 @@ async function main() {
   const h4 = { aligned: mean(aligned), alignedSamples: aligned.length, others: mean(others), otherSamples: others.length, t: differenceT(aligned, others) };
 
   const invertedCheck = results
-    .filter((result) => result.instrument.invert)
+    .filter((result) => USD_BASE_PAIRS.has(result.instrument.pair))
     .map((result) => {
       const straight = independentRows(result.raw, primary).filter((row) => row.direction !== 0).map((row) => signedPercent(row, primary)).filter((value) => value != null);
       const flipped = independentRows(result.final, primary).filter((row) => row.direction !== 0).map((row) => signedPercent(row, primary)).filter((value) => value != null);

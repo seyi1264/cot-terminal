@@ -1,6 +1,6 @@
 /**
- * Kevin Araujo / White Oak — every public source this app's White Oak reading is
- * built from, with the rule each one states and the quote it states it in.
+ * Kevin Araujo / White Oak materials plus official contract references for
+ * currency-pair quote conversion, with the rule each source supports.
  *
  * Everything below was read from the linked page. The rules the app codes are
  * the ones marked `rule: true`; the rest is the reading order and the context
@@ -136,6 +136,60 @@ export const WHITEOAK_SOURCES: MaterialSource[] = [
     url: "https://www.whiteoakfx.com/post/cftc-data-is-flashing-a-warning-audusd-eurusd-shorts-maxed-out-what-comes-next",
     quote: "WATCH THE CHARTS. THEN LET PRICE CONFIRM THE STORY.",
     use: "The rule the trigger logic encodes: positioning gives the story, price gives the entry.",
+    rule: true,
+  },
+  {
+    id: "post-usdjpy-positioning",
+    title: "USDJPY profit taking — is gold next?",
+    kind: "source",
+    url: "https://www.whiteoakfx.com/post/the-latest-cftc-data-is-revealing-usdjpy-profit-taking-is-gold-next",
+    quote: "Extreme long positioning was followed by significant profit taking and a sharp move lower.",
+    use: "Shows White Oak describing positioning in the quoted USDJPY market; the app separately translates the underlying JPY-futures direction into the opposite USDJPY quote direction.",
+    rule: false,
+  },
+  {
+    id: "post-usd-pairs-update",
+    title: "CFTC update — positioning across the major currency pairs",
+    kind: "source",
+    url: "https://www.whiteoakfx.com/post/it-s-finally-happening-must-watch-cftc-update-gold-eurusd-nasdaq",
+    quote: "USDJPY: Institutional short positions remain extremely aggressive ... potential for short covering to fuel another move higher.",
+    use: "Public pair-side example relevant to how the app translates the currency-futures sign into its USDJPY chart quote; still requires price, supply and demand confirmation.",
+    rule: false,
+  },
+  {
+    id: "cme-jpy-futures-quote",
+    title: "Japanese yen futures contract specs",
+    kind: "source",
+    url: "https://www.cmegroup.com/markets/fx/g10/japanese-yen/specs",
+    quote: "Japanese Yen Futures JPY/USD Contract Specs — CME Group",
+    use: "CME quotes JPY futures as JPY/USD; the USDJPY chart is the reciprocal quote, so JPY-futures direction reverses for pair-side signals.",
+    rule: true,
+  },
+  {
+    id: "cme-cad-futures-quote",
+    title: "Canadian dollar futures contract specs",
+    kind: "source",
+    url: "https://www.cmegroup.com/markets/fx/g10/canadian-dollar/specs",
+    quote: "Canadian Dollar Futures CAD/USD Contract Specs — CME Group",
+    use: "CME quotes CAD futures as CAD/USD; the USDCAD chart is the reciprocal quote, so CAD-futures direction reverses for pair-side signals.",
+    rule: true,
+  },
+  {
+    id: "cme-chf-futures-quote",
+    title: "Swiss franc futures contract specs",
+    kind: "source",
+    url: "https://www.cmegroup.com/markets/fx/g10/swiss-franc/specs",
+    quote: "Swiss Franc Futures CHF/USD Contract Specs — CME Group",
+    use: "CME quotes CHF futures as CHF/USD; the USDCHF chart is the reciprocal quote, so CHF-futures direction reverses for pair-side signals.",
+    rule: true,
+  },
+  {
+    id: "cme-mxn-futures-quote",
+    title: "Mexican peso futures contract specs",
+    kind: "source",
+    url: "https://www.cmegroup.com/markets/fx/emerging-market/mexican-peso/specs",
+    quote: "Mexican Peso Futures MXN/USD Contract Specs — CME Group",
+    use: "CME quotes MXN futures as MXN/USD; the USDMXN chart is the reciprocal quote, so MXN-futures direction reverses for pair-side signals.",
     rule: true,
   },
   {

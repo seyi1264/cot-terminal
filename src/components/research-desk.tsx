@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getMarketPrice, MARKET_PRICE_REFRESH_MS } from "@/lib/cot/price.functions";
 import { getMacroCalendar, type MacroEvent } from "@/lib/cot/macro.functions";
 import { formatSigned } from "@/lib/cot/format";
-import { stanceInPairQuote, PRICE_SYMBOLS } from "@/lib/cot/instruments";
+import { directionInPairQuote, stanceInPairQuote, PRICE_SYMBOLS } from "@/lib/cot/instruments";
 import { currentPointInTimePercentile, summarizeBoardReversion } from "@/lib/cot/positioning-history";
 import { countDirectionalReadings, DOLLAR_COMPLEX_CODES, dollarBiasFromCot } from "@/lib/cot/intermarket";
 import type { InstrumentReport } from "@/lib/cot/types";
@@ -491,11 +491,13 @@ function Comparison({ reports, onSelect }: { reports: InstrumentReport[]; onSele
   const left = reports.find((report) => report.code === leftCode) ?? reports[0];
   const right = reports.find((report) => report.code === rightCode) ?? reports[1] ?? reports[0];
   if (!left || !right) return null;
-  const aligned = Math.sign(left.woDiff) === Math.sign(right.woDiff) && left.woDiff !== 0;
-  const relationship = aligned ? "Same-sign COT readings" : "Different-sign COT readings";
+  const leftQuoteDifference = directionInPairQuote(left.pair, left.woDiff);
+  const rightQuoteDifference = directionInPairQuote(right.pair, right.woDiff);
+  const aligned = Math.sign(leftQuoteDifference) === Math.sign(rightQuoteDifference) && leftQuoteDifference !== 0;
+  const relationship = aligned ? "Same-direction quoted COT readings" : "Different-direction quoted COT readings";
   const context = aligned
-    ? `${left.symbol} and ${right.symbol} have the same sign in their WO differences. This is not a measured correlation or macro confirmation; assess each market's exposure, zone, and price trigger separately.`
-    : `${left.symbol} and ${right.symbol} have different signs in their WO differences. This sign comparison is not a measured correlation; assess each market's exposure and price structure separately.`;
+    ? `${left.pair} and ${right.pair} have the same quoted-pair direction in their WO readings. This is not a measured correlation or macro confirmation; assess each market's exposure, zone, and price trigger separately.`
+    : `${left.pair} and ${right.pair} have different quoted-pair directions in their WO readings. This sign comparison is not a measured correlation; assess each market's exposure and price structure separately.`;
 
   return (
     <div className="mt-5 space-y-4">
@@ -504,13 +506,17 @@ function Comparison({ reports, onSelect }: { reports: InstrumentReport[]; onSele
         <MarketSelect label="Market B" value={right.code} reports={reports} onChange={setRightCode} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {[left, right].map((report) => (
-          <button key={report.code} type="button" onClick={() => onSelect(report.code)} className="rounded-lg bg-bg-elevated p-4 text-left shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]">
-            <div className="flex items-center justify-between gap-3"><span className="font-display text-xl text-fg">{report.symbol}</span><span className={report.woDiff >= 0 ? "text-bid" : "text-offer"}>{report.woDiff >= 0 ? "BID" : "OFFER"}</span></div>
-            <p className="mt-2 font-mono text-sm tabular text-fg">{formatSigned(report.woDiff, 0)} <span className="text-muted">· {report.thesisStatus}</span></p>
-            <p className="mt-2 text-xs text-muted">{report.name}</p>
-          </button>
-        ))}
+        {[left, right].map((report) => {
+          const quoteDifference = directionInPairQuote(report.pair, report.woDiff);
+          const directionLabel = quoteDifference > 0 ? "BID" : quoteDifference < 0 ? "OFFER" : "MIXED";
+          return (
+            <button key={report.code} type="button" onClick={() => onSelect(report.code)} className="rounded-lg bg-bg-elevated p-4 text-left shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]">
+              <div className="flex items-center justify-between gap-3"><span className="font-display text-xl text-fg">{report.pair}</span><span className={quoteDifference > 0 ? "text-bid" : quoteDifference < 0 ? "text-offer" : "text-muted"}>{directionLabel}</span></div>
+              <p className="mt-2 font-mono text-sm tabular text-fg">{formatSigned(quoteDifference, 0)} <span className="text-muted">· {report.thesisStatus}</span></p>
+              <p className="mt-2 text-xs text-muted">{report.name}</p>
+            </button>
+          );
+        })}
       </div>
       <div className={cn("rounded-lg border p-4", aligned ? "border-bid/40 bg-bid/10" : "border-offer/40 bg-offer/10")}>
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-fg">{relationship}</p>

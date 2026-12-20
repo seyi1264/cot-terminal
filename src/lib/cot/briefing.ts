@@ -1,3 +1,4 @@
+import { directionInPairQuote, USD_BASE_PAIRS } from "./instruments";
 import type { InstrumentReport } from "./types";
 
 export type BriefingItem = {
@@ -11,7 +12,9 @@ export type BriefingItem = {
 export function buildBriefing(reports: InstrumentReport[], limit = 5): BriefingItem[] {
   return reports
     .map((report) => {
-      const extreme = Math.max(report.woIndex, 100 - report.woIndex);
+      const quoteWoDiffChange = directionInPairQuote(report.pair, report.woDiffChange);
+      const quoteIndex = USD_BASE_PAIRS.has(report.pair) ? 100 - report.woIndex : report.woIndex;
+      const extreme = Math.max(quoteIndex, 100 - quoteIndex);
       const shift = Math.abs(report.woDiffChange);
       const flow = Math.abs(report.comm.dNet) + Math.abs(report.noncomm.dNet);
 
@@ -20,7 +23,7 @@ export function buildBriefing(reports: InstrumentReport[], limit = 5): BriefingI
           report,
           kind: "extreme" as const,
           label: "Extreme reading",
-          detail: `WO difference is at the ${report.woIndex >= 50 ? "upper" : "lower"} end of its historical range (${report.woIndex.toFixed(0)}th percentile).`,
+          detail: `Quoted-pair WO context is at the ${quoteIndex >= 50 ? "upper" : "lower"} end of its historical range (${quoteIndex.toFixed(0)}th percentile).`,
           magnitude: extreme + shift / 100_000,
         };
       }
@@ -30,7 +33,7 @@ export function buildBriefing(reports: InstrumentReport[], limit = 5): BriefingI
           report,
           kind: "shift" as const,
           label: "Largest weekly shift",
-          detail: `White Oak difference ${report.woDiffChange >= 0 ? "rose" : "fell"} ${Math.abs(report.woDiffChange).toLocaleString()} contracts.`,
+          detail: `Quoted-pair WO context ${quoteWoDiffChange >= 0 ? "rose" : "fell"} ${Math.abs(quoteWoDiffChange).toLocaleString()} contracts.`,
           magnitude: shift,
         };
       }

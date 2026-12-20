@@ -37,9 +37,9 @@ export type TradingSignal = {
   action: "WAIT";
   label: "COT context aligned" | "COT context conflicted" | "Insufficient confirmation";
   summary: string;
-  /** Non-commercial book: White Oak calls this the institutional read. */
+  /** Directional institutional read, translated into the displayed pair quote when known. */
   institutional: "BULLISH" | "BEARISH" | "MIXED";
-  /** Commercial book: hedgers, read as inverse context. */
+  /** Commercial hedge context, translated into the displayed pair quote when known. */
   commercialHedge: "BULLISH" | "BEARISH" | "MIXED";
 };
 

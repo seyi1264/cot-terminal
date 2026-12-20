@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Flame, MoveRight } from "lucide-react";
 import { formatSigned } from "@/lib/cot/format";
 import { buildBriefing } from "@/lib/cot/briefing";
+import { directionInPairQuote } from "@/lib/cot/instruments";
 import type { InstrumentReport } from "@/lib/cot/types";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +22,9 @@ export function WeeklyBriefing({ reports, onSelect }: { reports: InstrumentRepor
 
       <div className="mt-5 grid gap-2 lg:grid-cols-5">
         {items.map((item) => {
-          const positive = item.report.woDiffChange >= 0;
+          const quoteWoDiff = directionInPairQuote(item.report.pair, item.report.woDiff);
+          const quoteWoDiffChange = directionInPairQuote(item.report.pair, item.report.woDiffChange);
+          const positive = quoteWoDiffChange >= 0;
           const Icon = item.kind === "extreme" ? Flame : item.kind === "shift" ? (positive ? ArrowUpRight : ArrowDownRight) : MoveRight;
           return (
             <button
@@ -38,7 +41,7 @@ export function WeeklyBriefing({ reports, onSelect }: { reports: InstrumentRepor
               <p className="mt-1 text-sm font-medium text-fg">{item.report.headline}</p>
               <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted">{item.detail}</p>
               <div className="mt-3 flex items-center justify-between gap-2">
-                <p className={cn("font-mono text-xs tabular", item.report.woDiff >= 0 ? "text-bid" : "text-offer")}>WO {formatSigned(item.report.woDiff)}</p>
+                <p className={cn("font-mono text-xs tabular", quoteWoDiff >= 0 ? "text-bid" : "text-offer")}>WO quote {formatSigned(quoteWoDiff)}</p>
                 <span className="text-[9px] font-semibold tracking-[0.1em] text-subtle">{item.report.thesisStatus}</span>
               </div>
               {item.report.confluence ? <p className="mt-1 text-[10px] uppercase tracking-[0.1em] text-muted">Confluence {item.report.confluence.score}/{item.report.confluence.total}</p> : null}

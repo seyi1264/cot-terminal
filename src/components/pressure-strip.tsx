@@ -1,5 +1,5 @@
 import { formatSigned, stanceTone } from "@/lib/cot/format";
-import { stanceInPairQuote } from "@/lib/cot/instruments";
+import { directionInPairQuote, stanceInPairQuote } from "@/lib/cot/instruments";
 import type { InstrumentReport } from "@/lib/cot/types";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,7 @@ export function PressureStrip({
     >
       {instruments.map((row) => {
         const tone = stanceTone(stanceInPairQuote(row.pair, row.stance));
+        const quoteWoDiff = directionInPairQuote(row.pair, row.woDiff);
         return (
           <button
             key={row.code}
@@ -36,10 +37,10 @@ export function PressureStrip({
             <span
               className={cn(
                 "font-mono text-xs tabular",
-                row.woDiff >= 0 ? "text-bid" : "text-offer",
+                quoteWoDiff >= 0 ? "text-bid" : "text-offer",
               )}
             >
-              {formatSigned(row.woDiff, 0)}
+              {formatSigned(quoteWoDiff, 0)}
             </span>
           </button>
         );

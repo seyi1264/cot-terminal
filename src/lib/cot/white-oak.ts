@@ -1,4 +1,4 @@
-import { INSTRUMENTS, stanceInPairQuote, USD_BASE_PAIRS } from "./instruments.ts";
+import { biasInPairQuote, INSTRUMENTS, stanceInPairQuote, USD_BASE_PAIRS } from "./instruments.ts";
 import { formatContracts, formatSigned, stanceLabel } from "./format.ts";
 import type {
   CotRawRow,
@@ -471,6 +471,7 @@ function scoreReading(
 }
 
 function buildTradingSignal(
+  pair: string,
   comm: GroupSnapshot,
   noncomm: GroupSnapshot,
   woDiff: number,
@@ -478,34 +479,44 @@ function buildTradingSignal(
   const distribution = isDistributionSetup(woDiff, noncomm, comm);
   // White Oak's own words: non-commercials are "the institutions", the largest
   // bankers and hedge funds; commercials are hedgers read as inverse context.
-  const institutional = noncomm.net > 0 && noncomm.dNet > 0
+  const futuresInstitutional = noncomm.net > 0 && noncomm.dNet > 0
     ? "BULLISH"
     : noncomm.net < 0 && noncomm.dNet < 0
       ? "BEARISH"
       : "MIXED";
-  const commercialHedge = comm.net < 0
+  const futuresCommercialHedge = comm.net < 0
     ? "BULLISH"
     : comm.net > 0
       ? "BEARISH"
       : "MIXED";
+  const institutional = biasInPairQuote(pair, futuresInstitutional);
+  const commercialHedge = biasInPairQuote(pair, futuresCommercialHedge);
+  const aligned = institutional === commercialHedge && institutional !== "MIXED";
+  const priceConfirmation = institutional === "BULLISH"
+    ? "form a weekly uptrend or remove weekly supply"
+    : institutional === "BEARISH"
+      ? "form a weekly downtrend or remove weekly demand"
+      : "form a weekly trend in the quoted-pair direction";
   return {
     action: "WAIT",
-    label: institutional === commercialHedge && institutional !== "MIXED"
+    label: aligned
       ? "COT context aligned"
       : institutional === "MIXED" || commercialHedge === "MIXED"
         ? "Insufficient confirmation"
         : "COT context conflicted",
     summary: distribution
-      ? "Positioning is historically stretched: the book is turning while price is still near its high. In White Oak's read that is profit taking or distribution, and the closing book is fuel for the next move rather than an entry. Wait for price to confirm."
-      : institutional === commercialHedge && institutional !== "MIXED"
-      ? "The institutional book gives the storyline direction, but White Oak still needs price to form a weekly trend or remove weekly supply before entry."
-      : "The institutional book and the hedging book disagree, so the storyline is incomplete. Follow the sequence, then wait for price and a confirmed zone before entry.",
+      ? `Positioning is historically stretched and the book is turning. In White Oak's read that is profit-taking or distribution context, with the closing book as fuel for the next move rather than an entry. Wait for ${pair} price to confirm at a mapped zone.`
+      : aligned
+        ? `The institutional and hedging books align as ${institutional.toLowerCase()} for ${pair}, but White Oak still needs price to ${priceConfirmation} before entry.`
+        : `The institutional book and the hedging book disagree for ${pair}, so the storyline is incomplete. Follow the sequence, then wait for price and a confirmed zone before entry.`,
     institutional,
     commercialHedge,
   };
 }
 
 function buildPositioningWarning(
+  pair: string,
+  stance: Stance,
   noncomm: GroupSnapshot,
   retail: GroupSnapshot,
   woIndex: number,
@@ -517,12 +528,22 @@ function buildPositioningWarning(
   const retailShortCrowded = retail.net < 0 && retail.index <= 25;
   const longProfitTaking = noncomm.flow.kind === "profit-long" || noncomm.flow.kind === "fade-long";
   const shortCovering = noncomm.flow.kind === "cover-short";
+  const pairStance = stanceInPairQuote(pair, stance);
+  const pairDirection = stanceLabel(pairStance).toLowerCase();
+  const pairMapping = USD_BASE_PAIRS.has(pair)
+    ? `The ${pair.slice(3)} futures direction is reversed for ${pair}; its translated COT bias is ${pairDirection}.`
+    : `The translated COT bias for ${pair} is ${pairDirection}.`;
+  const priceGate = pairStance === "bid" || pairStance === "strong-bid"
+    ? `Wait for a reaction at a mapped ${pair} demand zone before considering a long.`
+    : pairStance === "offer" || pairStance === "strong-offer"
+      ? `Wait for rejection at a mapped ${pair} supply zone before considering a short.`
+      : `Wait for price to confirm at a mapped ${pair} supply or demand zone.`;
 
   if (longExtreme && (longProfitTaking || retailLongCrowded)) {
     return {
       level: "warning",
       title: "CFTC warning: institutional longs are stretched",
-      summary: `The institutions are near the upper end of their historical positioning range${longProfitTaking ? " and taking profit on longs" : ""}${retailLongCrowded ? "; small traders are crowded long as well" : ""}${oiChange < 0 ? "; open interest is contracting, which is context only" : ""}. His read is profit-taking fuel, not a reversal: price still has to reject a mapped supply zone before anything changes.`,
+      summary: `The institutions are near the upper end of their historical positioning range${longProfitTaking ? " and taking profit on longs" : ""}${retailLongCrowded ? "; small traders are crowded long as well" : ""}${oiChange < 0 ? "; open interest is contracting, which is context only" : ""}. His read is profit-taking fuel, not a reversal. ${pairMapping} ${priceGate}`,
     };
   }
 
@@ -530,7 +551,7 @@ function buildPositioningWarning(
     return {
       level: "warning",
       title: "CFTC warning: institutional shorts are stretched",
-      summary: `The institutions are near the lower end of their historical positioning range${shortCovering ? " and covering shorts" : ""}${retailShortCrowded ? "; small traders are crowded short as well" : ""}${oiChange < 0 ? "; open interest is contracting, which is context only" : ""}. Treat any rally as unconfirmed relief until his weekly trend forms.`,
+      summary: `The institutions are near the lower end of their historical positioning range${shortCovering ? " and covering shorts" : ""}${retailShortCrowded ? "; small traders are crowded short as well" : ""}${oiChange < 0 ? "; open interest is contracting, which is context only" : ""}. Treat any rally as unconfirmed relief until his weekly trend forms. ${pairMapping} ${priceGate}`,
     };
   }
 
@@ -538,14 +559,14 @@ function buildPositioningWarning(
     return {
       level: "watch",
       title: "CFTC positioning is at an extreme",
-      summary: `The WO-difference percentile is ${woIndex.toFixed(0)}. An extreme is a record to watch and the fuel for profit taking, not a reversal entry; price has to form a weekly trend or remove weekly supply first.`,
+      summary: `The WO-difference percentile is ${woIndex.toFixed(0)}. An extreme is a record to watch and the fuel for profit taking, not a reversal entry. ${pairMapping} ${priceGate}`,
     };
   }
 
   return {
     level: "neutral",
     title: "No CFTC extreme warning",
-    summary: `Positioning sits at the ${woIndex.toFixed(0)}th percentile of its own history. Follow the institutional direction, but price still has to confirm.`,
+    summary: `Positioning sits at the ${woIndex.toFixed(0)}th percentile of its own history. Follow the institutional direction. ${pairMapping} ${priceGate}`,
   };
 }
 
@@ -572,16 +593,22 @@ function narrative(
   stance: Stance,
   flags: string[],
 ): { headline: string; body: string } {
+  const pairStance = stanceInPairQuote(def.pair, stance);
   const pairRead = invertPairLanguage(def.pair, stance);
+  const priceConfirmation = pairStance === "bid" || pairStance === "strong-bid"
+    ? "form a weekly uptrend or remove weekly supply"
+    : pairStance === "offer" || pairStance === "strong-offer"
+      ? "form a weekly downtrend or remove weekly demand"
+      : "form a weekly trend in the quoted-pair direction";
   const headline =
     def.pair === def.symbol
       ? `${def.symbol} — ${stanceLabel(stance).toLowerCase()}`
       : `${def.symbol} — ${pairRead}`;
   const extreme =
-    woIndex >= 80 ? "stretched to the bid side of its all-history range" :
-    woIndex <= 20 ? "stretched to the offer side of its all-history range" :
-    woIndex >= 65 ? "leaning bid versus the all-history range" :
-    woIndex <= 35 ? "leaning offer versus the all-history range" :
+    woIndex >= 80 ? "near the upper tail of its all-history COT range" :
+    woIndex <= 20 ? "near the lower tail of its all-history COT range" :
+    woIndex >= 65 ? "in the upper part of its all-history COT range" :
+    woIndex <= 35 ? "in the lower part of its all-history COT range" :
     "mid-range — not an extreme";
 
   const distributionSetup = isDistributionSetup(woDiff, nc, comm)
@@ -594,8 +621,8 @@ function narrative(
       : "The institutional cycle is still unfolding, and positioning alone does not say which part of it comes next.";
 
   const parts = [
-    `Non-commercials (his institutions) are net ${formatSigned(nc.net)} and ${nc.flow.label.toLowerCase()} this week (${formatSigned(nc.dNet)}).`,
-    `Commercials (hedgers, inverse context) are net ${formatSigned(comm.net)} — ${comm.flow.woLabel.toLowerCase()} (${formatSigned(comm.dNet)}).`,
+    `In the ${def.symbol} futures COT book, non-commercials (his institutions) are net ${formatSigned(nc.net)} and ${nc.flow.label.toLowerCase()} this week (${formatSigned(nc.dNet)}).`,
+    `In that futures book, commercials (hedgers, inverse context) are net ${formatSigned(comm.net)} — ${comm.flow.woLabel.toLowerCase()} (${formatSigned(comm.dNet)}).`,
     `Non-reportable (small traders) sit net ${formatSigned(retail.net)}, ${retail.flow.label.toLowerCase()}; a separate sentiment tool, not part of the COT score.`,
     `WO difference (institutional net minus commercial net, this app's own measure) is ${formatSigned(woDiff)}, ${woIndex.toFixed(0)}th percentile of its own history — ${extreme}.`,
     distributionSetup,
@@ -603,12 +630,13 @@ function narrative(
   ];
   if (flags[0]) parts.push(flags[0] + ".");
   parts.push(
-    "The distinction his material makes is the phase, not the size: institutions cutting shorts at an extreme is the profit-taking part of the cycle, while fresh institutional long accumulation is the expansion part. Either one still needs price to form a weekly trend or remove weekly supply before it becomes a trade.",
+    `The distinction his material makes is the phase, not the size: institutions cutting shorts at an extreme is the profit-taking part of the cycle, while fresh institutional long accumulation is the expansion part. In ${def.pair}, the futures direction reads as ${stanceLabel(pairStance).toLowerCase()}; price still has to ${priceConfirmation} before it becomes a trade.`,
   );
   return { headline, body: parts.join(" ") };
 }
 
 function buildStoryline(
+  pair: string,
   woDiff: number,
   woDiffChange: number,
   nc: GroupSnapshot,
@@ -621,8 +649,9 @@ function buildStoryline(
   confirmation: "confirms" | "contradicts" | "mixed";
   summary: string;
 } {
+  const pairDifference = USD_BASE_PAIRS.has(pair) ? -woDiff : woDiff;
   const whoInControl =
-    woDiff > 0 ? "buyers" : woDiff < 0 ? "sellers" : "mixed";
+    pairDifference > 0 ? "buyers" : pairDifference < 0 ? "sellers" : "mixed";
   const controlShift =
     Math.abs(woDiffChange) > 20_000 ? "large weekly positioning shift" :
     Math.abs(woDiffChange) > 5_000 ? "transitioning" :
@@ -644,10 +673,10 @@ function buildStoryline(
 
   const summary =
     whoInControl === "buyers"
-      ? "The combined COT positioning leans bid: the institutions are net long while commercial hedgers are net short. His read still needs price to form a weekly trend."
+      ? `The quoted-pair COT context leans bid for ${pair}; the futures books are the source of that read. Price still needs to form a weekly trend.`
       : whoInControl === "sellers"
-        ? "The combined COT positioning leans offered: the institutions are net short while commercial hedgers are net long. His read still needs price to form a weekly trend."
-        : "The two books are mixed, so the report does not establish control on its own; his answer is to wait for the chart.";
+        ? `The quoted-pair COT context leans offered for ${pair}; the futures books are the source of that read. Price still needs to form a weekly trend.`
+        : `The two futures books are mixed, so the report does not establish control for ${pair} on its own; his answer is to wait for the chart.`;
 
   return { whoInControl, controlShift, cycle, confirmation, summary };
 }
@@ -677,25 +706,31 @@ export function buildTriggerLogic(
   comm: Pick<GroupSnapshot, "net">,
   noncomm: Pick<GroupSnapshot, "net">,
   stance: Stance,
+  pair?: string,
 ): TriggerLogic {
+  const pairStance = pair ? stanceInPairQuote(pair, stance) : stance;
+  const pairLabel = stanceLabel(pairStance).toUpperCase();
+  const quoteNote = pair && USD_BASE_PAIRS.has(pair)
+    ? ` The ${pair.slice(3)} futures direction is reversed in the ${pair} quote.`
+    : "";
   const strongBidMatched = woIndex > 75 && comm.net < 0 && noncomm.net > 0;
   if (stance === "strong-bid") {
     return {
-      label: "STRONG BID",
-      rule: "WO-difference percentile above 75 AND commercial net negative (hedgers positioned for a rise) AND institutional net positive.",
+      label: pairLabel,
+      rule: `WO-difference percentile above 75 AND commercial net negative (hedgers positioned for a rise) AND institutional net positive.${quoteNote}`,
       matched: strongBidMatched,
     };
   }
   if (stance === "strong-offer") {
     return {
-      label: "STRONG OFFER",
-      rule: "WO-difference percentile below 25 AND commercial net positive (hedgers positioned for a decline) AND institutional net negative.",
+      label: pairLabel,
+      rule: `WO-difference percentile below 25 AND commercial net positive (hedgers positioned for a decline) AND institutional net negative.${quoteNote}`,
       matched: woIndex < 25 && comm.net > 0 && noncomm.net < 0,
     };
   }
   return {
-    label: stance === "balanced" ? "WAIT" : stance === "bid" ? "BID" : "OFFER",
-    rule: "This directional COT bias is a storyline, not a complete trigger; his method still needs a mapped price zone and a weekly trend before anything is called.",
+    label: pairLabel === "BALANCED" ? "WAIT" : pairLabel,
+    rule: `This directional COT bias is a storyline, not a complete trigger; his method still needs a mapped price zone and a weekly trend before anything is called.${quoteNote}`,
     matched: false,
   };
 }
@@ -886,10 +921,10 @@ export function analyzeInstrument(
         : "Retail divergence — small traders chasing the offer; a separate sentiment warning, not a COT signal",
     );
   }
-  const tradingSignal = buildTradingSignal(comm, nc, woDiff);
-  const positioningWarning = buildPositioningWarning(nc, retail, woIndex, latest.oiChange);
+  const tradingSignal = buildTradingSignal(def.pair, comm, nc, woDiff);
+  const positioningWarning = buildPositioningWarning(def.pair, stance, nc, retail, woIndex, latest.oiChange);
   const { headline, body } = narrative(def, nc, comm, retail, woDiff, woIndex, stance, flags);
-  const storyline = buildStoryline(woDiff, woDiffChange, nc, comm, stance);
+  const storyline = buildStoryline(def.pair, woDiff, woDiffChange, nc, comm, stance);
   const zone = buildZoneRead(def.pair, woDiff);
   const trendline = buildTrendlineRead();
   const sherlock = buildSherlockSteps(def.pair, woDiff, stance);
@@ -903,14 +938,15 @@ export function analyzeInstrument(
     averageBookSize,
   });
   const historical = buildHistoricalSetup(woIndex);
-  const triggerLogic = buildTriggerLogic(woIndex, comm, nc, stance);
+  const triggerLogic = buildTriggerLogic(woIndex, comm, nc, stance, def.pair);
   const thesisStatus = buildThesisStatus(stance);
+  const pairStance = stanceInPairQuote(def.pair, stance);
   const weeklyBias =
-    stance === "strong-bid" || stance === "bid"
-      ? `${def.symbol} — BULLISH COT BIAS THIS WEEK\nPositioning thesis: the COT book leans bid. Wait for price to react at a trader-mapped demand zone and define invalidation from market structure before entry.`
-      : stance === "strong-offer" || stance === "offer"
-        ? `${def.symbol} — BEARISH COT BIAS THIS WEEK\nPositioning thesis: the COT book leans offered. Wait for price to react at a trader-mapped supply zone and define invalidation from market structure before entry.`
-        : `${def.symbol} — RANGE / WAIT-AND-SEE BIAS THIS WEEK\nInstitutional thesis: the current read is neutral and the positional signal is not yet strong enough to force a trade. Wait for a fresh supply/demand break or perfect COT confirmation.`;
+    pairStance === "strong-bid" || pairStance === "bid"
+      ? `${def.pair} — BULLISH COT BIAS THIS WEEK\nPositioning thesis: the ${def.symbol} futures read maps to a bid in ${def.pair}. Wait for price to react at a trader-mapped demand zone and define invalidation from market structure before entry.`
+      : pairStance === "strong-offer" || pairStance === "offer"
+        ? `${def.pair} — BEARISH COT BIAS THIS WEEK\nPositioning thesis: the ${def.symbol} futures read maps to an offer in ${def.pair}. Wait for price to reject a trader-mapped supply zone and define invalidation from market structure before entry.`
+        : `${def.pair} — RANGE / WAIT-AND-SEE BIAS THIS WEEK\nInstitutional thesis: the current read is neutral and the positional signal is not yet strong enough to force a trade. Wait for a fresh supply/demand break or clear COT confirmation.`;
 
   return {
     code: def.code,

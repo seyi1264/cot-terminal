@@ -376,7 +376,7 @@ function DetailBody({
         </section>
 
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="WO difference" value={formatSigned(report.woDiff)} tone={report.woDiff >= 0 ? "bid" : "offer"} />
+          <Stat label="WO difference (futures)" value={formatSigned(report.woDiff)} tone={report.woDiff >= 0 ? "bid" : "offer"} />
           <Stat label="Week change" value={formatSigned(report.woDiffChange)} />
           <Stat label="Open interest" value={formatContracts(report.oi)} hint={formatSigned(report.oiChange)} />
           <Stat label="13-week WO avg" value={formatSigned(report.woAvg13)} />
@@ -827,8 +827,8 @@ function TradingSignalPanel({
         </div>
       ) : null}
       <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-        <p className="rounded-md bg-bg/50 p-2 text-muted">Non-commercial book (his institutions): <strong className="text-fg">{signal.institutional}</strong></p>
-        <p className="rounded-md bg-bg/50 p-2 text-muted">Commercial book (hedgers, inverse context): <strong className="text-fg">{signal.commercialHedge}</strong></p>
+        <p className="rounded-md bg-bg/50 p-2 text-muted">Non-commercial read for {pair} (quoted direction): <strong className="text-fg">{signal.institutional}</strong></p>
+        <p className="rounded-md bg-bg/50 p-2 text-muted">Commercial hedge context for {pair} (quoted direction): <strong className="text-fg">{signal.commercialHedge}</strong></p>
       </div>
         </div>
       </details>

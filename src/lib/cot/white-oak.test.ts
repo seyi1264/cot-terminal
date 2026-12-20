@@ -233,6 +233,12 @@ test("stretched long positioning flags the institutional profit-taking handoff t
   assert.equal(report!.trendline?.status, "Not assessed");
   assert.equal(report!.trendline?.direction, "Not assessed");
   assert.equal(report!.pressure?.state, "BEARISH PRESSURE");
+  assert.equal(report!.triggerLogic.label, "OFFER", "a JPY-futures bid is shown as an USDJPY offer");
+  assert.match(report!.weeklyBias ?? "", /USDJPY — BEARISH COT BIAS THIS WEEK/);
+  assert.match(report!.weeklyBias ?? "", /supply zone/i);
+  assert.equal(report!.tradingSignal.commercialHedge, "BULLISH", "hedging context is translated into the USDJPY quote");
+  assert.equal(report!.storyline?.whoInControl, "sellers");
+  assert.match(report!.storyline?.summary ?? "", /quoted-pair COT context leans offered for USDJPY/i);
   assert.match(report!.sherlock?.find(({ label }) => label.startsWith("Weekly"))?.detail ?? "", /quoted-pair context is offer for USDJPY/i);
   assert.equal(report!.historical?.label, "Upper-tail historical positioning");
   assert.match(report!.historical?.conviction ?? "", /not a performance estimate/i);

@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Flame } from "lucide-react";
 import { buildBriefing } from "@/lib/cot/briefing";
 import { formatSigned, stanceLabel } from "@/lib/cot/format";
-import { stanceInPairQuote } from "@/lib/cot/instruments";
+import { directionInPairQuote, stanceInPairQuote } from "@/lib/cot/instruments";
 import type { InstrumentReport } from "@/lib/cot/types";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,9 @@ export function SignalTicker({ reports, onSelect }: { reports: InstrumentReport[
         <div className="relative min-w-0 flex-1 overflow-hidden">
           <div className="signal-ticker-track flex w-max items-center" aria-live="polite">
             {tickerItems.map((item, index) => {
-              const positive = item.report.woDiffChange >= 0;
+              const quoteWoDiff = directionInPairQuote(item.report.pair, item.report.woDiff);
+              const quoteWoDiffChange = directionInPairQuote(item.report.pair, item.report.woDiffChange);
+              const positive = quoteWoDiffChange >= 0;
               const Icon = item.kind === "extreme" ? Flame : positive ? ArrowUpRight : ArrowDownRight;
               return (
                 <button
@@ -34,8 +36,8 @@ export function SignalTicker({ reports, onSelect }: { reports: InstrumentReport[
                   <span className="font-mono font-medium text-fg">{item.report.symbol}</span>
                   <span className="hidden sm:inline">{stanceLabel(stanceInPairQuote(item.report.pair, item.report.stance))}</span>
                   <Icon className={cn("size-3.5", item.kind === "extreme" ? "text-accent" : positive ? "text-bid" : "text-offer")} />
-                  <span className={cn("font-mono tabular", item.report.woDiff >= 0 ? "text-bid" : "text-offer")}>
-                    {formatSigned(item.report.woDiff)}
+                  <span className={cn("font-mono tabular", quoteWoDiff >= 0 ? "text-bid" : "text-offer")}>
+                    {formatSigned(quoteWoDiff)}
                   </span>
                   <span className="text-border" aria-hidden="true">/</span>
                 </button>

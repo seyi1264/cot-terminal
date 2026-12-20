@@ -48,6 +48,19 @@ export const CATEGORY_LABEL: Record<CotCategory | "all", string> = {
 /** Yen, franc, loonie, peso futures are quoted as the foreign currency. USDXXX pairs invert the bid language. */
 export const USD_BASE_PAIRS = new Set(["USDJPY", "USDCAD", "USDCHF", "USDMXN"]);
 
+export type PairBias = "BULLISH" | "BEARISH" | "MIXED";
+
+/** Translate a currency-futures direction into the price direction of its quoted pair. */
+export function biasInPairQuote(pair: string, bias: PairBias): PairBias {
+  if (!USD_BASE_PAIRS.has(pair) || bias === "MIXED") return bias;
+  return bias === "BULLISH" ? "BEARISH" : "BULLISH";
+}
+
+/** Translate a signed futures direction into the chart pair's quoted direction. */
+export function directionInPairQuote(pair: string, direction: number): number {
+  return USD_BASE_PAIRS.has(pair) ? -direction : direction;
+}
+
 /**
  * Yahoo Finance symbol for each instrument's price series. Inverted quotes use
  * the pair as quoted (JPY=X is USD/JPY), which is what the app displays; the

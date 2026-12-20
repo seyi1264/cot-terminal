@@ -1,3 +1,4 @@
+import { biasInPairQuote } from "./instruments.ts";
 import type {
   CotRawRow,
   FlowKind,
@@ -272,13 +273,16 @@ export function buildDirectionalSignal(
   comm: GroupSnapshot,
   noncomm: GroupSnapshot,
   distribution: boolean,
+  pair = "",
 ): TradingSignal {
-  const institutional = noncomm.net > 0 && noncomm.dNet > 0
+  const futuresInstitutional = noncomm.net > 0 && noncomm.dNet > 0
     ? "BULLISH"
     : noncomm.net < 0 && noncomm.dNet < 0
       ? "BEARISH"
       : "MIXED";
-  const commercialHedge = comm.net < 0 ? "BULLISH" : comm.net > 0 ? "BEARISH" : "MIXED";
+  const futuresCommercialHedge = comm.net < 0 ? "BULLISH" : comm.net > 0 ? "BEARISH" : "MIXED";
+  const institutional = biasInPairQuote(pair, futuresInstitutional);
+  const commercialHedge = biasInPairQuote(pair, futuresCommercialHedge);
   return {
     action: "WAIT",
     label: institutional === commercialHedge && institutional !== "MIXED"
@@ -307,7 +311,7 @@ function directionOf(stance: Stance): Direction {
 export function readingAt(
   prints: WeeklyPrint[],
   index: number,
-  options: { window?: number } = {},
+  options: { window?: number; pair?: string } = {},
 ): StanceReading {
   const latest = prints[index]!;
   const previous = prints[index - 1];
@@ -335,7 +339,7 @@ export function readingAt(
     score,
     stance,
     distribution,
-    tradingSignal: buildDirectionalSignal(comm, noncomm, distribution),
+    tradingSignal: buildDirectionalSignal(comm, noncomm, distribution, options.pair),
     direction: directionOf(stance),
   };
 }
@@ -405,6 +409,7 @@ export type BacktestRow = {
 
 export type BuildRowsOptions = {
   horizons: number[];
+  pair?: string;
   window?: number;
   minHistory?: number;
   start?: string;
@@ -439,7 +444,7 @@ export function buildBacktestRows(
     const lastNeeded = entryIndex + maxHorizon;
     if (lastNeeded >= sortedBars.length) continue;
 
-    const reading = readingAt(prints, index, { window: options.window });
+    const reading = readingAt(prints, index, { window: options.window, pair: options.pair });
     const confluence = confluenceAt(reading, prints, options.window);
     const entryClose = sortedBars[entryIndex]!.close;
     const rawReturns: Record<number, number | null> = {};

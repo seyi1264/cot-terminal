@@ -16,12 +16,11 @@ export const DOLLAR_COMPLEX_CODES = [
  * Direction of the dollar implied by a futures reading: +1 dollar bid, -1
  * dollar offered, 0 flat.
  *
- * Every FX futures contract is quoted in US dollars per unit of the foreign
- * currency, so a bid foreign-currency book is a stronger foreign currency and a
- * weaker dollar. That is true for USDJPY, USDCAD, USDCHF and USDMXN exactly as
- * it is for EURUSD, so the inversion is applied once for every pair; applying it
- * to some pairs and not others inverted those four twice. The dollar index is
- * the only contract that is a direct dollar read.
+ * This derives USD strength, not the quoted spot-pair direction. A positive
+ * foreign-currency futures book implies a stronger foreign currency and a weaker
+ * dollar regardless of whether the chart is EURUSD or USDJPY. Pair-side display
+ * inversion is handled separately by `instruments.ts`; the dollar index is the
+ * only contract here that is a direct dollar read.
  */
 export function dollarBiasFromCot(report: Pick<InstrumentReport, "pair" | "woDiff">): number {
   const direction = Math.sign(report.woDiff);
